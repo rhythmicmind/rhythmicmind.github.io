@@ -1,5 +1,5 @@
 /* Moonlit pond — dependency-free Canvas 2D. All speeds use CSS pixels/second.
-   Change SETTINGS and FISH_SPECS to tune the scene; website UI is independent. */
+   Changable SETTINGS and FISH_SPECS for tuning the scene; website UI is independent. */
 (() => {
   'use strict';
   const TAU = Math.PI * 2;
@@ -7,7 +7,7 @@
   const lerp = (a,b,t) => a+(b-a)*t;
   const rand = (a,b) => a+Math.random()*(b-a);
   const angleDiff = (a,b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
-  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, rippleInterval: .14, fishCount: 6 };
+  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, rippleInterval: .14, fishCount: 6, runSeconds: 3.2, runSpeed: 225 };
   const FISH_SPECS = [
     {size:.76,speed:47,depth:.10,base:'#e6c69a',light:'#f4e1b9',dark:'#9b7548',mark:'#a85f38',pattern:1},
     {size:.88,speed:42,depth:.23,base:'#ddd9c6',light:'#f5edda',dark:'#929e98',mark:'#aa654d',pattern:2},
@@ -112,10 +112,34 @@
     }
     get length(){return clamp(Math.min(W,H)*.123,62,111)*this.size;}
     setState(state,timer=0){this.state=state;this.timer=timer;}
+    // A hidden Easter egg: only the selected koi grows legs and flees.
+    hitTest(x,y){
+      const dx=x-this.x,dy=y-this.y,L=this.length;
+      const u=(dx*Math.cos(this.heading)+dy*Math.sin(this.heading))/L;
+      const v=(-dx*Math.sin(this.heading)+dy*Math.cos(this.heading))/L;
+      return ((u+.06)/.65)**2+(v/.21)**2<=1;
+    }
+    startRun(x,y){
+      if(this.state==='running')return;
+      const dx=this.x-x,dy=this.y-y;
+      this.runHeading=Math.hypot(dx,dy)>this.length*.12?Math.atan2(dy,dx):this.heading;
+      this.runOrigin={x,y};this.legAmount=0;this.runPhase=0;this.stepClock=0;
+      this.setState('running',SETTINGS.runSeconds);
+      addRipple(this.x,this.y,1.5);
+    }
     update(dt){
       const s=scale, L=this.length;this.timer-=dt;this.cooldown=Math.max(0,this.cooldown-dt);this.interestClock-=dt;this.wanderTimer-=dt;
       const dx=pointer.x-this.x,dy=pointer.y-this.y,d=Math.hypot(dx,dy),curious=activePointer(), small=this.size<.96;
       let target=this.heading, speed=this.speed*s*.82;
+      if(this.state==='running'&&this.timer<=0){this.cooldown=rand(4,8);this.setState('cooldown',this.cooldown);}
+      const running=this.state==='running';
+      const desiredLegs=running?Math.min(1,Math.max(0,this.timer/.4)):0;
+      this.legAmount=lerp(this.legAmount||0,desiredLegs,1-Math.exp(-dt*13));
+      if(running){
+        target=this.runHeading;speed=SETTINGS.runSpeed*s*(.68+.32*Math.min(1,this.timer/.6));
+        this.runPhase=(this.runPhase+dt*(14+this.v/(s*16)))%TAU;
+        this.stepClock-=dt;if(this.stepClock<=0){addRipple(this.x,this.y,.48);this.stepClock=.19;}
+      }
       if(!curious&&['approaching','orbiting','investigating'].includes(this.state)){this.setState('cooldown',rand(1,3));this.cooldown=rand(2,5);}
       if(this.state==='cooldown'&&this.timer<=0)this.setState('wandering');
       if(this.state==='wandering'&&curious&&this.cooldown===0&&this.interestClock<=0){this.interestClock=rand(.5,1.2);const reach=(small?260:200)*s*this.curiosity;if(d<reach&&Math.random()<.50*this.curiosity)this.setState('approaching',rand(6,11));}
@@ -154,12 +178,21 @@
       vx+=wall*(Math.pow(clamp((margin-this.x)/margin,0,1),1.5)-Math.pow(clamp((this.x-(W-margin))/margin,0,1),1.5));
       vy+=wall*(Math.pow(clamp((margin-this.y)/margin,0,1),1.5)-Math.pow(clamp((this.y-(H-margin))/margin,0,1),1.5));
       for(const p of plants){if(p.type!=='flower')continue;const ox=this.x-p.x*W,oy=this.y-p.y*H,dd=Math.hypot(ox,oy)||.01,lim=p.r+L*.60;if(dd<lim){const f=.9*(1-dd/lim);vx+=ox/dd*f;vy+=oy/dd*f;}}
-      this.targetHeading=Math.atan2(vy,vx);const error=angleDiff(this.heading,this.targetHeading),rate=small?1.42:1.05;
-      this.heading+=clamp(error*1.65,-rate,rate)*dt;this.heading=Math.atan2(Math.sin(this.heading),Math.cos(this.heading));
-      this.v=lerp(this.v,speed*(1-.20*Math.min(1,Math.abs(error))),1-Math.exp(-dt*1.65));
+      this.targetHeading=Math.atan2(vy,vx);const error=angleDiff(this.heading,this.targetHeading),rate=running?4.7:(small?1.42:1.05);
+      this.heading+=clamp(error*(running?5:1.65),-rate,rate)*dt;this.heading=Math.atan2(Math.sin(this.heading),Math.cos(this.heading));
+      this.v=lerp(this.v,speed*(1-.20*Math.min(1,Math.abs(error))),1-Math.exp(-dt*(running?6:1.65)));
       this.x+=Math.cos(this.heading)*this.v*dt;this.y+=Math.sin(this.heading)*this.v*dt;
       // Soft recovery is reserved for viewport resize / extreme corner cases.
       this.x=clamp(this.x,-L*.20,W+L*.20);this.y=clamp(this.y,-L*.20,H+L*.20);
+      // Keep the runner inside the pond, then steer along the nearest wall.
+      if(running){
+        const edge=Math.min(L*.6,W*.18,H*.18);
+        if(this.x<edge||this.x>W-edge||this.y<edge||this.y>H-edge){
+          this.x=clamp(this.x,edge,W-edge);this.y=clamp(this.y,edge,H-edge);
+          const inward=Math.atan2(H*.5-this.y,W*.5-this.x);
+          this.runHeading=inward+this.orbitDirection*.55;
+        }
+      }
       this.phase=(this.phase+dt*(2.2+this.v/(s*22)))%TAU;
       this.turn=error;this.trailTimer-=dt;if(this.trailTimer<0){if(this.depth<.2&&this.v>20*s&&Math.random()<.45)addRipple(this.x,this.y,.24);this.trailTimer=rand(3,7);}
     }
@@ -168,6 +201,26 @@
       const bend=x=>{const z=clamp((.25-x)/1.02,0,1);return Math.sin(phase-z*2.05)*amplitude*z*z+clamp(this.turn||0,-1,1)*.036*z*z;};
       const P=(x,y)=>[x*L,(y+bend(x))*L];const m=(x,y)=>ctx.moveTo(...P(x,y));const b=(x1,y1,x2,y2,x3,y3)=>ctx.bezierCurveTo(...P(x1,y1),...P(x2,y2),...P(x3,y3));const path=fn=>{ctx.beginPath();fn();ctx.closePath();};
       ctx.save();ctx.translate(this.x,this.y);ctx.rotate(this.heading);ctx.globalAlpha=.91-depth*.67;
+      // Two springy legs with knees and little feet. Draw behind the body so
+      // they emerge naturally, using opposite stride phases for a running gait.
+      if((this.legAmount||0)>.005){
+        const g=this.legAmount, stride=this.runPhase||0;
+        ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+        for(const side of [-1,1]){
+          const swing=Math.sin(stride+(side===1?Math.PI:0));
+          const lift=Math.cos(stride+(side===1?Math.PI:0));
+          const hip=[-.035*L,side*.067*L];
+          const knee=[(.03+swing*.12*g)*L,side*(.067+.15*g)*L];
+          const foot=[(-.08+swing*.22*g)*L,side*(.067+(.24+lift*.035)*g)*L];
+          ctx.strokeStyle=this.dark;ctx.lineWidth=Math.max(1,L*.047*g);
+          ctx.beginPath();ctx.moveTo(...hip);ctx.quadraticCurveTo(knee[0]+.035*L,knee[1],...knee);ctx.lineTo(...foot);ctx.stroke();
+          ctx.strokeStyle=this.base;ctx.lineWidth=Math.max(.6,L*.029*g);
+          ctx.beginPath();ctx.moveTo(...hip);ctx.lineTo(...knee);ctx.lineTo(...foot);ctx.stroke();
+          ctx.strokeStyle=this.light;ctx.lineWidth=Math.max(.65,L*.029*g);
+          ctx.beginPath();ctx.moveTo(foot[0]-.035*L*g,foot[1]);ctx.lineTo(foot[0]+.085*L*g,foot[1]+side*.018*L*g);ctx.stroke();
+        }
+        ctx.restore();
+      }
       // Forked caudal fin and paired translucent fins, behind one continuous body silhouette.
       const finGrad=ctx.createLinearGradient(-.80*L,0,.14*L,0);finGrad.addColorStop(0,'rgba(180,192,176,.16)');finGrad.addColorStop(.31,this.light+'8c');finGrad.addColorStop(1,this.base+'9f');
       ctx.fillStyle=finGrad;path(()=>{m(-.36,-.027);b(-.49,-.04,-.60,-.13,-.75,-.16);b(-.73,-.08,-.65,-.021,-.60,0);b(-.67,.035,-.72,.10,-.75,.16);b(-.60,.13,-.49,.044,-.36,.027);});ctx.fill();
@@ -206,6 +259,14 @@
     motionButton.addEventListener('click',()=>{paused=!paused;updateMotion();});mq.addEventListener('change',e=>{paused=e.matches;updateMotion();});
     document.addEventListener('visibilitychange',()=>{pointer.inside=false;pointer.age=Infinity;updateMotion();});
     function input(e){if(paused||e.target.closest('a,button,nav,input,textarea,select'))return;const moved=Math.hypot(e.clientX-pointer.lastX,e.clientY-pointer.lastY);pointer.x=e.clientX;pointer.y=e.clientY;pointer.age=0;pointer.inside=true;if((moved>12||e.type==='pointerdown')&&time-pointer.lastRipple>SETTINGS.rippleInterval){addRipple(pointer.x,pointer.y,.74);pointer.lastX=pointer.x;pointer.lastY=pointer.y;pointer.lastRipple=time;}}
+    // Use click (also emitted by a mobile tap), not pointerdown, so scrolling
+    // and selecting text do not accidentally trigger the Easter egg.
+    window.addEventListener('click',e=>{
+      if(paused||document.hidden||e.button!==0||e.target.closest('a,button,nav,input,textarea,select,.panel,.site-header,.site-footer,.hero-copy,.section-heading,.pond-note'))return;
+      if(window.getSelection()?.toString())return;
+      const selected=[...fish].sort((a,b)=>a.depth-b.depth).find(f=>f.hitTest(e.clientX,e.clientY));
+      if(selected)selected.startRun(e.clientX,e.clientY);
+    },{passive:true});
     window.addEventListener('pointermove',input,{passive:true});window.addEventListener('pointerdown',input,{passive:true});document.documentElement.addEventListener('pointerleave',()=>{pointer.inside=false;},{passive:true});window.addEventListener('pointercancel',()=>{pointer.inside=false;},{passive:true});window.addEventListener('pointerup',e=>{if(e.pointerType==='touch')pointer.inside=false;},{passive:true});window.addEventListener('blur',()=>{pointer.inside=false;});
   }else{motionButton.hidden=true;canvas.hidden=true;}
   // Foreground navigation and project filtering are independent of the pond.
