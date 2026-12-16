@@ -1,5 +1,5 @@
 /* Moonlit pond — dependency-free Canvas 2D. All speeds use CSS pixels/second.
-   Changable SETTINGS and FISH_SPECS for tuning the scene; website UI is independent. */
+   Changeable SETTINGS and FISH_SPECS for tuning the scene; website UI is independent. */
 (() => {
   'use strict';
   const TAU = Math.PI * 2;
@@ -7,9 +7,9 @@
   const lerp = (a,b,t) => a+(b-a)*t;
   const rand = (a,b) => a+Math.random()*(b-a);
   const angleDiff = (a,b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
-  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, rippleInterval: .14, fishCount: 6, runSeconds: 3.2, runSpeed: 225 };
+  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, rippleInterval: .14, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66 };
   const FISH_SPECS = [
-    {size:.76,speed:47,depth:.10,base:'#e6c69a',light:'#f4e1b9',dark:'#9b7548',mark:'#a85f38',pattern:1},
+    {size:.72,speed:43,depth:.08,base:'#d8a72d',light:'#fae08a',dark:'#8b6414',mark:'#fff2c1',pattern:0,guide:true},
     {size:.88,speed:42,depth:.23,base:'#ddd9c6',light:'#f5edda',dark:'#929e98',mark:'#aa654d',pattern:2},
     {size:1.02,speed:35,depth:.05,base:'#c89a54',light:'#edcd86',dark:'#856136',mark:'#805038',pattern:0},
     {size:1.13,speed:32,depth:.36,base:'#b9b6a6',light:'#e1dbc2',dark:'#757e75',mark:'#a66543',pattern:3},
@@ -108,7 +108,7 @@
   // Koi locomotion. The head is stable; rear-body deformation grows quadratically.
   class Koi {
     constructor(spec,i){
-      Object.assign(this,spec);this.i=i;const starts=W>900?[[.64,.20],[.79,.40],[.60,.70],[.87,.56],[.37,.83],[.70,.84]]:[[.25,.21],[.73,.38],[.23,.47],[.81,.64],[.30,.76],[.67,.85]];this.x=W*starts[i][0];this.y=H*starts[i][1];this.heading=rand(-Math.PI,Math.PI);this.targetHeading=this.heading;this.v=spec.speed*scale*.82;this.phase=rand(0,TAU);this.wander=rand(-.3,.3);this.wanderTimer=rand(.5,3);this.state='wandering';this.timer=0;this.cooldown=rand(0,2);this.curiosity=rand(.63,1.16);this.interestClock=rand(.2,1.3);this.orbitDirection=i%2===0?1:-1;this.orbitRadius=(64+i*11)*scale;this.departHeading=this.heading;this.side=rand(-.4,.4);this.trailTimer=rand(0,3);this.fins=rand(0,TAU);
+      Object.assign(this,spec);this.i=i;const starts=W>900?[[.64,.20],[.79,.40],[.60,.70],[.87,.56],[.37,.83],[.70,.84]]:[[.25,.21],[.73,.38],[.23,.47],[.81,.64],[.30,.76],[.67,.85]];this.x=W*starts[i][0];this.y=H*starts[i][1];this.heading=rand(-Math.PI,Math.PI);this.targetHeading=this.heading;this.v=spec.speed*scale*.82;this.phase=rand(0,TAU);this.wander=rand(-.3,.3);this.wanderTimer=rand(.5,3);this.state='wandering';this.timer=0;this.cooldown=rand(0,2);this.curiosity=rand(.63,1.16);this.interestClock=rand(.2,1.3);this.orbitDirection=i%2===0?1:-1;this.orbitRadius=(this.guide?SETTINGS.guideOrbitRadius:(64+i*11))*scale;this.departHeading=this.heading;this.side=rand(-.4,.4);this.trailTimer=rand(0,3);this.fins=rand(0,TAU);this.isGuide=!!this.guide;
     }
     get length(){return clamp(Math.min(W,H)*.123,62,111)*this.size;}
     setState(state,timer=0){this.state=state;this.timer=timer;}
@@ -130,6 +130,7 @@
     update(dt){
       const s=scale, L=this.length;this.timer-=dt;this.cooldown=Math.max(0,this.cooldown-dt);this.interestClock-=dt;this.wanderTimer-=dt;
       const dx=pointer.x-this.x,dy=pointer.y-this.y,d=Math.hypot(dx,dy),curious=activePointer(), small=this.size<.96;
+      const guideCurious=this.isGuide&&pointer.inside;
       let target=this.heading, speed=this.speed*s*.82;
       if(this.state==='running'&&this.timer<=0){this.cooldown=rand(4,8);this.setState('cooldown',this.cooldown);}
       const running=this.state==='running';
@@ -140,9 +141,27 @@
         this.runPhase=(this.runPhase+dt*(14+this.v/(s*16)))%TAU;
         this.stepClock-=dt;if(this.stepClock<=0){addRipple(this.x,this.y,.48);this.stepClock=.19;}
       }
-      if(!curious&&['approaching','orbiting','investigating'].includes(this.state)){this.setState('cooldown',rand(1,3));this.cooldown=rand(2,5);}
+      if(this.isGuide&&!running){
+        if(guideCurious){
+          if(!['guide-follow','guide-orbit'].includes(this.state))this.setState('guide-follow');
+        }else if(['guide-follow','guide-orbit'].includes(this.state)){
+          this.setState('wandering');
+        }
+      }
+      if(!guideCurious&&!this.isGuide&&!curious&&['approaching','orbiting','investigating'].includes(this.state)){this.setState('cooldown',rand(1,3));this.cooldown=rand(2,5);}
       if(this.state==='cooldown'&&this.timer<=0)this.setState('wandering');
-      if(this.state==='wandering'&&curious&&this.cooldown===0&&this.interestClock<=0){this.interestClock=rand(.5,1.2);const reach=(small?260:200)*s*this.curiosity;if(d<reach&&Math.random()<.50*this.curiosity)this.setState('approaching',rand(6,11));}
+      if(this.state==='wandering'&&this.isGuide&&guideCurious){this.setState('guide-follow');}
+      if(this.state==='wandering'&&curious&&this.cooldown===0&&this.interestClock<=0&&!this.isGuide){this.interestClock=rand(.5,1.2);const reach=(small?260:200)*s*this.curiosity;if(d<reach&&Math.random()<.50*this.curiosity)this.setState('approaching',rand(6,11));}
+      if(this.state==='guide-follow'){
+        target=Math.atan2(dy,dx);speed=this.speed*s*SETTINGS.guideApproachSpeed;
+        if(d<this.orbitRadius*1.18){this.setState('guide-orbit');}
+      }
+      if(this.state==='guide-orbit'){
+        const radial=Math.atan2(this.y-pointer.y,this.x-pointer.x), radius=this.orbitRadius;
+        target=radial+this.orbitDirection*(Math.PI/2+clamp((d-radius)/radius,-.55,.55));
+        speed=this.speed*s*SETTINGS.guideOrbitSpeed;
+        if(!guideCurious||d>radius*2.4)this.setState('guide-follow');
+      }
       if(this.state==='approaching'){
         target=Math.atan2(dy,dx);speed=this.speed*s*1.12;
         if(d<this.orbitRadius*(small?1.15:.8)){
@@ -243,7 +262,7 @@
   }
   function resize(){
     const oldW=W,oldH=H;W=Math.max(1,window.innerWidth);H=Math.max(1,window.innerHeight);DPR=Math.min(window.devicePixelRatio||1,SETTINGS.maxDPR);scale=clamp(Math.min(W,H)/770,.60,1.1);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);
-    buildWater();buildPlants();if(!fish.length){fish=FISH_SPECS.slice(0,SETTINGS.fishCount).map((v,i)=>new Koi(v,i));}else{for(const f of fish){f.x=f.x/oldW*W;f.y=f.y/oldH*H;f.orbitRadius=(64+f.i*11)*scale;}}
+    buildWater();buildPlants();if(!fish.length){fish=FISH_SPECS.slice(0,SETTINGS.fishCount).map((v,i)=>new Koi(v,i));}else{for(const f of fish){f.x=f.x/oldW*W;f.y=f.y/oldH*H;f.orbitRadius=(f.isGuide?SETTINGS.guideOrbitRadius:(64+f.i*11))*scale;}}
     ripples=[];render(0);
   }
   let plantRippleClock=4;
