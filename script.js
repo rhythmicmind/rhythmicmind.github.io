@@ -448,10 +448,61 @@
       @media(prefers-reduced-motion:reduce){.pond-stone *{transition:none}}
     `;document.head.append(style);
     const stone=document.createElement('button');stone.className='pond-stone';stone.type='button';stone.setAttribute('aria-label','Dive beneath the pond');stone.innerHTML='<span class="pond-pebble" aria-hidden="true"></span><span>Below the surface</span>';document.body.append(stone);
-    const modal=document.createElement('dialog');modal.className='pond-dive';modal.setAttribute('aria-labelledby','dive-title');modal.innerHTML=`<canvas aria-hidden="true"></canvas><div class="dive-header"><div><small>MOONLIT POND / UNDERWATER</small><h2 id="dive-title">Beneath the surface.</h2></div><button type="button" data-surface>Return to surface</button></div><div class="dive-tools"><span>Drag to look around · Arrow keys to turn</span><button type="button" data-turn="-1" aria-label="Look left">←</button><button type="button" data-turn="1" aria-label="Look right">→</button><button type="button" data-dive-motion>Pause</button></div>`;document.body.append(modal);
+    const modal=document.createElement('dialog');modal.className='pond-dive';modal.setAttribute('aria-labelledby','dive-title');modal.innerHTML=`<canvas aria-hidden="true"></canvas><div class="dive-header"><div><small>MOONLIT POND / UNDERWATER</small><h2 id="dive-title">Beneath the surface.</h2></div><button type="button" data-surface>Return to surface</button></div><div class="dive-tools"><span>Drag to look around · Tap a koi · Arrow keys to turn</span><button type="button" data-turn="-1" aria-label="Look left">←</button><button type="button" data-turn="1" aria-label="Look right">→</button><button type="button" data-dive-motion>Pause</button></div>`;document.body.append(modal);
     const cv=modal.querySelector('canvas'),c=cv.getContext('2d',{alpha:false}),back=modal.querySelector('[data-surface]'),pauseBtn=modal.querySelector('[data-dive-motion]');
     let w=1,h=1,ratio=1,yaw=.24,pitch=.12,drag=null,clock=0,frame=0,previous=0,divePaused=false,active=false,focusBefore=null,bodyOverflow='';
     const points=[];const random=rng(92341);
+    // The projected hit regions match the latest rendered camera frame.
+    let fishHits=[], hitFaces=[], bubbles=[], breathClock=.25;
+    const maxBubbles=78;
+    function bubble(x,y,z,r=rand(.035,.09)){
+      if(bubbles.length>=maxBubbles)bubbles.shift();
+      bubbles.push({x,y,z,r,age:0,life:rand(4,8),speed:rand(.37,.85),phase:rand(0,TAU)});
+    }
+    function fishPosition(f){return [(f.x/W-.5)*11.5,.9-f.depth*3+.17*Math.sin(clock*.47+f.i*1.7),(f.y/H-.5)*8.8];}
+    function updateBubbles(dt){
+      breathClock-=dt;
+      if(breathClock<=0){
+        // A gentle exhalation from the near-camera area, rotated with the camera.
+        const x=Math.sin(yaw)*4.7,z=Math.cos(yaw)*4.7;
+        for(let i=0;i<3;i++)bubble(x+rand(-.18,.18),-2.15+rand(-.16,.16),z+rand(-.18,.18),rand(.045,.115));
+        breathClock=rand(2.1,3.7);
+      }
+      for(const f of fish){
+        f.diveBubbleClock=(f.diveBubbleClock||0)-dt;
+        if(f.state==='running'&&f.diveBubbleClock<=0){const [x,y,z]=fishPosition(f);bubble(x,y-.2,z,rand(.035,.075));f.diveBubbleClock=.11;}
+      }
+      for(const b of bubbles){b.age+=dt;b.y+=b.speed*dt;b.x+=Math.sin(b.phase+b.age*2)*dt*.07;b.z+=Math.cos(b.phase+b.age*1.4)*dt*.04;}
+      bubbles=bubbles.filter(b=>b.age<b.life&&b.y<3.7);
+    }
+    function drawBubble(x,y,r,alpha){
+      c.save();c.globalAlpha=alpha;
+      const g=c.createRadialGradient(x-r*.3,y-r*.4,0,x,y,r);
+      g.addColorStop(0,'rgba(211,246,239,.27)');g.addColorStop(.5,'rgba(129,205,211,.035)');g.addColorStop(.82,'rgba(90,166,179,.05)');g.addColorStop(1,'rgba(186,230,227,.33)');
+      c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,TAU);c.fill();
+      c.strokeStyle='rgba(185,231,225,.55)';c.lineWidth=Math.max(.55,r*.085);c.stroke();
+      c.beginPath();c.arc(x,y,r*.78,3.65,4.8);c.strokeStyle='rgba(237,252,242,.78)';c.lineWidth=Math.max(.65,r*.13);c.lineCap='round';c.stroke();c.restore();
+    }
+    // First-person diving goggles: translucent glass and restrained rubber rims.
+    // The mask is purely visual; it never intercepts input or covers the controls.
+    function drawGoggles(){
+      c.save();c.scale(w,h);
+      const mask=new Path2D();
+      mask.moveTo(.50,.15);mask.bezierCurveTo(.38,.065,.13,.065,.068,.17);mask.bezierCurveTo(.015,.26,.015,.67,.085,.79);mask.bezierCurveTo(.16,.91,.34,.91,.445,.79);mask.quadraticCurveTo(.50,.715,.555,.79);mask.bezierCurveTo(.66,.91,.84,.91,.915,.79);mask.bezierCurveTo(.985,.67,.985,.26,.932,.17);mask.bezierCurveTo(.87,.065,.62,.065,.50,.15);mask.closePath();
+      const outside=new Path2D();outside.rect(0,0,1,1);outside.addPath(mask);
+      c.fillStyle='rgba(3,13,19,.60)';c.fill(outside,'evenodd');
+      c.restore();
+      // Stroke at constant CSS-pixel widths regardless of screen aspect ratio.
+      const rim=new Path2D();rim.addPath(mask,new DOMMatrix([w,0,0,h,0,0]));
+      const thickness=clamp(Math.min(w,h)*.022,7,19);
+      c.save();c.lineJoin='round';c.lineCap='round';
+      c.strokeStyle='rgba(3,15,21,.76)';c.lineWidth=thickness*1.65;c.stroke(rim);
+      c.strokeStyle='rgba(66,104,111,.66)';c.lineWidth=thickness*.68;c.stroke(rim);
+      c.strokeStyle='rgba(165,204,198,.26)';c.lineWidth=1.3;c.stroke(rim);
+      c.clip(rim);
+      const glass=c.createLinearGradient(0,h*.10,w,h*.85);glass.addColorStop(0,'rgba(178,224,218,.055)');glass.addColorStop(.45,'rgba(137,194,201,0)');glass.addColorStop(1,'rgba(11,48,60,.10)');c.fillStyle=glass;c.fillRect(0,0,w,h);
+      c.strokeStyle='rgba(200,235,224,.14)';c.lineWidth=2;c.beginPath();c.moveTo(w*.10,h*.21);c.bezierCurveTo(w*.17,h*.12,w*.30,h*.12,w*.39,h*.15);c.moveTo(w*.61,h*.15);c.bezierCurveTo(w*.70,h*.12,w*.83,h*.12,w*.90,h*.21);c.stroke();c.restore();
+    }
     for(let i=0;i<68;i++)points.push({x:(random()-.5)*20,z:(random()-.5)*18,y:-2+random()*5,phase:random()*TAU,r:.015+random()*.025});
     const weeds=[];for(let i=0;i<26;i++)weeds.push({x:(random()-.5)*17,z:(random()-.5)*15,phase:random()*TAU,h:.5+random()*1.65});
     function fit(){w=Math.max(1,modal.clientWidth||innerWidth);h=Math.max(1,modal.clientHeight||innerHeight);ratio=Math.min(devicePixelRatio||1,1.7);cv.width=Math.round(w*ratio);cv.height=Math.round(h*ratio);c.setTransform(ratio,0,0,ratio,0,0);}
@@ -464,8 +515,8 @@
       const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),distance=13.5, focal=Math.min(w*(w<650?1.22:.94),h*1.16);
       // Orbit camera looks inward toward the origin; positive depth is in front.
       function project(x,y,z){const xx=cy*x-sy*z, zz=sy*x+cy*z, yy=cp*y-sp*zz, depth=distance-(sp*y+cp*zz);if(depth<.45)return null;return {x:w*.5+xx*focal/depth,y:h*.50-yy*focal/depth,z:depth};}
-      const faces=[];
-      function polygon(vertices,fill,light=1,alpha=1){const p=vertices.map(v=>project(...v));if(p.some(v=>!v))return;const depth=p.reduce((sum,v)=>sum+v.z,0)/p.length;faces.push({p,depth,fill:tint(fill,light,depth),alpha});}
+      const faces=[];fishHits=[];let owner=null;
+      function polygon(vertices,fill,light=1,alpha=1){const p=vertices.map(v=>project(...v));if(p.some(v=>!v))return;const depth=p.reduce((sum,v)=>sum+v.z,0)/p.length;faces.push({p,depth,fill:tint(fill,light,depth),alpha,owner});}
       // Soft moon shafts and a moving water ceiling, behind the mesh geometry.
       c.save();c.globalCompositeOperation='screen';for(let i=0;i<5;i++){const x=w*(.1+i*.2)+Math.sin(clock*.16+i)*w*.045;const g=c.createLinearGradient(x-16,0,x+w*.24,0);g.addColorStop(0,'#a6d5c600');g.addColorStop(.12,'#a6d5c615');g.addColorStop(.5,'#7eb3ad0b');g.addColorStop(1,'#7eb3ad00');c.fillStyle=g;c.beginPath();c.moveTo(x-13,0);c.lineTo(x+19,0);c.lineTo(x+w*.24,h);c.lineTo(x+w*.06,h);c.closePath();c.fill();}c.restore();
       for(let i=0;i<18;i++){const y=h*(.045+i*.012),x=w*(.5+.15*Math.sin(i*1.8));c.beginPath();c.moveTo(0,y);c.quadraticCurveTo(x,y+Math.sin(clock*.36+i)*6,w,y-3);c.strokeStyle=`rgba(179,224,217,${.025+.015*Math.sin(i)**2})`;c.lineWidth=.8;c.stroke();}
@@ -481,10 +532,31 @@
       // Same six koi, using their surface positions and headings, as continuous
       // tapered 3D body meshes. Tail deflection increases smoothly toward rear.
       for(const f of fish){
-        const spec=FISH_SPECS[f.i],sz=1.55*spec.size,fx=(f.x/W-.5)*11.5,fz=(f.y/H-.5)*8.8,fy=.9-spec.depth*3+.17*Math.sin(clock*.47+f.i*1.7),a=Math.atan2(Math.sin(f.heading)*8.8/H,Math.cos(f.heading)*11.5/W),ca=Math.cos(a),sa=Math.sin(a);
+        owner=f;
+        const spec=FISH_SPECS[f.i],sz=1.55*spec.size,[fx,fy0,fz]=fishPosition(f),g=f.legAmount||0,fy=fy0+g*.045*Math.sin((f.runPhase||0)*2),a=Math.atan2(Math.sin(f.heading)*8.8/H,Math.cos(f.heading)*11.5/W),ca=Math.cos(a),sa=Math.sin(a);
         const bend=x=>Math.pow(clamp((.16-x)/.9,0,1),2)*.095*Math.sin(f.phase-x*3);
         const world=(x,y,z)=>{const zz=(z+bend(x))*sz;return [fx+x*sz*ca-zz*sa,fy+y*sz,fz+x*sz*sa+zz*ca];};
         const base=color(spec.base),mark=color(spec.mark),light=color(spec.light),dark=color(spec.dark);
+        const center=project(fx,fy,fz),head=project(...world(.44,0,0)),tail=project(...world(-.75,0,0));
+        if(center&&head&&tail)fishHits.push({f,center,head,tail,r:clamp(focal*sz*.15/center.z+8,12,34)});
+        // Articulated 3D legs use the same stride and retraction as the surface koi.
+        // Each leg is two tapered cylindrical segments with a small flattened foot.
+        if(g>.005){
+          function limb(p,q,r1,r2){
+            const d=q.map((v,i)=>v-p[i]),len=Math.hypot(...d)||1;
+            const n=d.map(v=>v/len),ref=Math.abs(n[1])>.9?[1,0,0]:[0,1,0];
+            let u=[n[1]*ref[2]-n[2]*ref[1],n[2]*ref[0]-n[0]*ref[2],n[0]*ref[1]-n[1]*ref[0]];
+            const ul=Math.hypot(...u)||1;u=u.map(v=>v/ul);
+            const v=[n[1]*u[2]-n[2]*u[1],n[2]*u[0]-n[0]*u[2],n[0]*u[1]-n[1]*u[0]];
+            const ring=(p,r,t)=>p.map((val,i)=>val+r*(u[i]*Math.cos(t)+v[i]*Math.sin(t)));
+            for(let k=0;k<8;k++){const t=k*TAU/8,t2=(k+1)*TAU/8;polygon([world(...ring(p,r1,t)),world(...ring(q,r2,t)),world(...ring(q,r2,t2)),world(...ring(p,r1,t2))],mix(base,dark,.16),.78+.20*Math.max(0,Math.cos(t)));}
+          }
+          for(const side of [-1,1]){
+            const phase=(f.runPhase||0)+(side===1?Math.PI:0),swing=Math.sin(phase),lift=Math.max(0,Math.cos(phase));
+            const hip=[-.02,-.08,side*.065],knee=[-.04+.15*g*swing,-.08-.21*g,side*(.065+.045*g)],foot=[-.13+.28*g*swing,-.08-(.39-.10*lift)*g,side*(.065+.065*g)];
+            limb(hip,knee,.043*g,.032*g);limb(knee,foot,.032*g,.024*g);limb(foot,[foot[0]+.14*g,foot[1]-.012*g,foot[2]],.033*g,.023*g);
+          }
+        }
         const rings=24,sides=20,mesh=[];
         for(let i=0;i<=rings;i++){const x=-.48+i*.96/rings,t=i/rings,r=Math.pow(Math.max(0,Math.sin(Math.PI*t)),.62)*(.65+.48*t);const row=[];for(let j=0;j<sides;j++){const q=j*TAU/sides;row.push(world(x,Math.cos(q)*r*.145,Math.sin(q)*r*.112));}mesh.push(row);}
         for(let i=0;i<rings;i++)for(let j=0;j<sides;j++){const k=(j+1)%sides,x=-.48+(i+.5)*.96/rings,q=(j+.5)*TAU/sides;const shade=.64+.32*Math.max(0,Math.cos(q))+.08*Math.max(0,Math.sin(q+yaw));const patch=spec.guide?0:Math.sin(x*17+f.i*2+Math.sin(q*2)*1.7)+.38*Math.sin(q*3+x*8);const rgb=mix(mix(base,light,Math.max(0,Math.cos(q))*.32),mark,spec.guide?0:ease((patch-.48)/.46)*.82);polygon([mesh[i][j],mesh[i+1][j],mesh[i+1][k],mesh[i][k]],rgb,shade);}
@@ -495,22 +567,49 @@
         // Tiny dark eyes, rendered as small surface polygons rather than billboards.
         for(const side of [-1,1])polygon([world(.36,.035,.066*side),world(.39,.035,.059*side),world(.385,.006,.064*side),world(.355,.006,.071*side)],[21,32,34],.9);
       }
-      // Floating dust and bubbles at different depths.
+      owner=null;
+      // Clear, rising bubbles with refractive rims, sorted at their actual depths.
+      for(const b of bubbles){const pos=project(b.x,b.y,b.z);if(pos){const r=clamp(focal*b.r*(1+b.age*.08)/pos.z,1.5,20);faces.push({p:null,bubble:true,depth:pos.z,x:pos.x,y:pos.y,r,alpha:clamp(b.age*5,0,1)*clamp((b.life-b.age)*2,0,1)*.85});}}
+      // Floating dust at different depths.
       for(const p of points){const y=((p.y+2+clock*.09)%5+5)%5-2;const pos=project(p.x+Math.sin(clock*.2+p.phase)*.12,y,p.z);if(pos)faces.push({p:null,depth:pos.z,x:pos.x,y:pos.y,r:clamp(focal*p.r/pos.z,.65,3.3),fill:'rgba(183,221,213,.30)',alpha:1});}
       faces.sort((a,b)=>b.depth-a.depth);
-      for(const face of faces){c.globalAlpha=face.alpha;c.fillStyle=face.fill;c.beginPath();if(face.p){c.moveTo(face.p[0].x,face.p[0].y);for(let i=1;i<face.p.length;i++)c.lineTo(face.p[i].x,face.p[i].y);c.closePath();c.fill();if(face.alpha===1){c.strokeStyle=face.fill;c.lineWidth=.45;c.stroke();}}else{c.arc(face.x,face.y,face.r,0,TAU);c.fill();}}
-      c.globalAlpha=1;const vignette=c.createRadialGradient(w*.5,h*.40,Math.min(w,h)*.2,w*.5,h*.5,Math.max(w,h)*.78);vignette.addColorStop(0,'#06182400');vignette.addColorStop(1,'#03101a99');c.fillStyle=vignette;c.fillRect(0,0,w,h);
+      hitFaces=faces.filter(face=>face.owner&&face.p);
+      for(const face of faces){if(face.bubble){c.globalAlpha=1;drawBubble(face.x,face.y,face.r,face.alpha);continue;}c.globalAlpha=face.alpha;c.fillStyle=face.fill;c.beginPath();if(face.p){c.moveTo(face.p[0].x,face.p[0].y);for(let i=1;i<face.p.length;i++)c.lineTo(face.p[i].x,face.p[i].y);c.closePath();c.fill();if(face.alpha===1){c.strokeStyle=face.fill;c.lineWidth=.45;c.stroke();}}else{c.arc(face.x,face.y,face.r,0,TAU);c.fill();}}
+      c.globalAlpha=1;const vignette=c.createRadialGradient(w*.5,h*.40,Math.min(w,h)*.2,w*.5,h*.5,Math.max(w,h)*.78);vignette.addColorStop(0,'#06182400');vignette.addColorStop(1,'#03101a99');c.fillStyle=vignette;c.fillRect(0,0,w,h);drawGoggles();
     }
-    function animate(now){frame=0;if(!active||divePaused||document.hidden)return;const dt=previous?Math.min(.05,(now-previous)/1000):0;previous=now;clock+=dt;if(paused){time+=dt;updateFloating(dt);for(const f of fish)f.update(dt);}render3D();frame=requestAnimationFrame(animate);}
+    function animate(now){frame=0;if(!active||divePaused||document.hidden)return;const dt=previous?Math.min(.05,(now-previous)/1000):0;previous=now;clock+=dt;if(paused){time+=dt;updateFloating(dt);for(const f of fish)f.update(dt);}updateBubbles(dt);render3D();frame=requestAnimationFrame(animate);}
     function sync(){if(frame)cancelAnimationFrame(frame);frame=0;previous=0;pauseBtn.textContent=divePaused?'Resume':'Pause';pauseBtn.setAttribute('aria-pressed',String(divePaused));if(active&&!document.hidden){render3D();if(!divePaused)frame=requestAnimationFrame(animate);}}
-    function open(){if(active||!c)return;focusBefore=document.activeElement;bodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';pointer.inside=false;active=true;divePaused=mq.matches||paused;modal.showModal();fit();back.focus();sync();}
+    function open(){if(active||!c)return;focusBefore=document.activeElement;bodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';pointer.inside=false;active=true;divePaused=mq.matches||paused;modal.showModal();fit();bubbles=[];breathClock=.20;for(let i=0;i<12;i++)bubble(rand(-5,5),rand(-2,2),rand(-4,4),rand(.035,.085));back.focus();sync();}
     function cleanup(){if(!active)return;active=false;if(frame)cancelAnimationFrame(frame);frame=0;drag=null;document.body.style.overflow=bodyOverflow;focusBefore?.focus({preventScroll:true});}
     stone.addEventListener('click',open);back.addEventListener('click',()=>modal.close());modal.addEventListener('close',cleanup);
     pauseBtn.addEventListener('click',()=>{divePaused=!divePaused;sync();});mq.addEventListener('change',e=>{if(active){divePaused=e.matches;sync();}});
     function turn(dx,dy=0){yaw+=dx;pitch=clamp(pitch+dy,-.42,.55);if(active)render3D();}
     modal.querySelectorAll('[data-turn]').forEach(b=>b.addEventListener('click',()=>turn(Number(b.dataset.turn)*.24)));
     modal.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();turn(e.key==='ArrowLeft'?-.13:e.key==='ArrowRight'?.13:0,e.key==='ArrowUp'?.08:e.key==='ArrowDown'?-.08:0);}});
-    cv.addEventListener('pointerdown',e=>{drag={id:e.pointerId,x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);});cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;turn((drag.x-e.clientX)*.005,(e.clientY-drag.y)*.004);drag.x=e.clientX;drag.y=e.clientY;});for(const type of ['pointerup','pointercancel','lostpointercapture'])cv.addEventListener(type,()=>{drag=null;});
+    function contains(p,x,y){let inside=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a.y>y)!==(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)inside=!inside;}return inside;}
+    function pickFish(x,y){
+      // Check actual projected polygons from closest to farthest, then allow a
+      // small touch-friendly radius around the projected body axis.
+      for(let i=hitFaces.length-1;i>=0;i--){const f=hitFaces[i];if(contains(f.p,x,y))return f.owner;}
+      const candidates=[];
+      for(const hit of fishHits){const a=hit.head,b=hit.tail,dx=b.x-a.x,dy=b.y-a.y,t=clamp(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1),0,1),d=Math.hypot(x-a.x-t*dx,y-a.y-t*dy);if(d<hit.r)candidates.push({...hit,d});}
+      candidates.sort((a,b)=>a.d-b.d||a.center.z-b.center.z);return candidates[0]?.f;
+    }
+    function scareFish(e){
+      if(divePaused||document.hidden)return;
+      const rect=cv.getBoundingClientRect(),f=pickFish((e.clientX-rect.left)*w/rect.width,(e.clientY-rect.top)*h/rect.height);
+      if(!f||f.state==='running')return;
+      f.startRun(f.x,f.y);
+      // Prefer a direction away from the viewer, then let existing wall steering
+      // and separation guide the koi naturally through the shared pond.
+      const away=Math.atan2(-Math.cos(yaw)*H/8.8,-Math.sin(yaw)*W/11.5);
+      f.runHeading=f.heading+clamp(angleDiff(f.heading,away),-1.25,1.25);
+      const [x,y,z]=fishPosition(f);for(let i=0;i<9;i++)bubble(x+rand(-.22,.22),y+rand(-.18,.12),z+rand(-.22,.22),rand(.045,.11));
+    }
+    cv.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};cv.setPointerCapture(e.pointerId);});
+    cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>7)drag.moved=true;if(drag.moved)turn((drag.x-e.clientX)*.005,(e.clientY-drag.y)*.004);drag.x=e.clientX;drag.y=e.clientY;});
+    cv.addEventListener('pointerup',e=>{if(!drag||drag.id!==e.pointerId)return;const tapped=!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=7;drag=null;if(tapped)scareFish(e);});
+    for(const type of ['pointercancel','lostpointercapture'])cv.addEventListener(type,()=>{drag=null;});
     window.addEventListener('resize',()=>{if(active){fit();render3D();}});document.addEventListener('visibilitychange',sync);
     function visibility(){const hero=document.getElementById('home');stone.hidden=!!hero&&hero.getBoundingClientRect().bottom<innerHeight*.55;}
     window.addEventListener('scroll',visibility,{passive:true});visibility();
