@@ -1,5 +1,5 @@
 /* Moonlit pond — dependency-free Canvas 2D. All speeds use CSS pixels/second.
-   Changeable SETTINGS and FISH_SPECS for tuning the scene; website UI is independent. */
+   Change SETTINGS and FISH_SPECS to tune the scene; website UI is independent. */
 (() => {
   'use strict';
   const TAU = Math.PI * 2;
@@ -7,7 +7,7 @@
   const lerp = (a,b,t) => a+(b-a)*t;
   const rand = (a,b) => a+Math.random()*(b-a);
   const angleDiff = (a,b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
-  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, rippleInterval: .14, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66 };
+  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, rippleInterval: .14, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66, lotusBloomSeconds: 1.55, padWobbleSeconds: 1.45 };
   const FISH_SPECS = [
     {size:.72,speed:43,depth:.08,base:'#d8a72d',light:'#fae08a',dark:'#8b6414',mark:'#fff2c1',pattern:0,guide:true},
     {size:.88,speed:42,depth:.23,base:'#ddd9c6',light:'#f5edda',dark:'#929e98',mark:'#aa654d',pattern:2},
@@ -64,41 +64,150 @@
   // Organic placement anchored to screen edges. Shapes are drawn into small sprites.
   const plantLayout=[
     {x:.94,y:.09,r:46,type:'pad',angle:1.8},{x:.85,y:.10,r:31,type:'pad',angle:3.1},
-    {x:.91,y:.16,r:49,type:'flower',color:'blush'}, {x:.98,y:.27,r:27,type:'pad',angle:.6},
+    {x:.91,y:.19,r:49,type:'flower',color:'blush'}, {x:.98,y:.27,r:27,type:'pad',angle:.6},
     {x:.97,y:.78,r:42,type:'pad',angle:4.3},{x:.87,y:.88,r:51,type:'pad',angle:2.3},
     {x:.94,y:.87,r:51,type:'flower',color:'ivory'},{x:.82,y:.96,r:27,type:'pad',angle:5.4},
-    {x:.05,y:.88,r:38,type:'pad',angle:.5},{x:.095,y:.95,r:43,type:'flower',color:'pink'},
-    {x:.025,y:.15,r:34,type:'pad',angle:3.7},{x:.065,y:.075,r:26,type:'flower',color:'ivory'},
-    {x:.76,y:.04,r:24,type:'pad',angle:1.2}
+    {x:.05,y:.88,r:38,type:'pad',angle:.5},{x:.095,y:.89,r:43,type:'flower',color:'pink'},
+    {x:.045,y:.19,r:34,type:'pad',angle:3.7},
+    {x:.76,y:.14,r:24,type:'pad',angle:1.2}
   ];
-  const petals={pink:['#63434e','#aa7384','#d4a0ac','#e5bbc0'],blush:['#6d5157','#b5808c','#dfb2b6','#f0d2cb'],ivory:['#625e55','#a9a38d','#d9d3b8','#eee5d2']};
   function drawPad(c,r,rot){
     c.save();c.rotate(rot);const g=c.createRadialGradient(-r*.2,-r*.22,1,0,0,r);g.addColorStop(0,'#36574d');g.addColorStop(.65,'#24483e');g.addColorStop(1,'#152f30');
     c.beginPath();c.moveTo(0,0);c.arc(0,0,r,.24,TAU-.23);c.closePath();c.fillStyle=g;c.fill();c.strokeStyle='rgba(121,157,127,.27)';c.lineWidth=.65;c.stroke();
     for(let i=0;i<11;i++){const a=.35+i*(TAU-.7)/10;c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(Math.cos(a+.13)*r*.54,Math.sin(a+.13)*r*.54,Math.cos(a)*r*.90,Math.sin(a)*r*.90);c.strokeStyle='rgba(133,168,137,.12)';c.lineWidth=.7;c.stroke();}
     c.restore();
   }
-  function petal(c,L,b,shade,bend){
-    const g=c.createLinearGradient(0,2,0,-L);g.addColorStop(0,shade[0]);g.addColorStop(.35,shade[1]);g.addColorStop(.78,shade[2]);g.addColorStop(1,shade[3]);
-    c.beginPath();c.moveTo(0,2);c.bezierCurveTo(-b*.72,-L*.15,-b*1.02,-L*.60,bend,-L);c.bezierCurveTo(b*.78+bend,-L*.74,b*1.03,-L*.31,0,2);c.fillStyle=g;c.fill();
-    c.strokeStyle='rgba(247,229,209,.16)';c.lineWidth=.45;c.stroke();
-    c.beginPath();c.moveTo(0,-L*.1);c.quadraticCurveTo(bend*.15,-L*.55,bend,-L*.88);c.strokeStyle='rgba(255,235,223,.16)';c.stroke();
+  // Overlapping, individually shaded petals. Pale tips and darker folds give
+  // the open flower a cupped appearance rather than a flat star silhouette.
+  const ease = x => {x=clamp(x,0,1);return x*x*(3-2*x);};
+  const BLOOM_FRAMES=64;
+  const lotusTones={
+    pink:{bud:['#8e425c','#cc789b','#edb4c9','#f4d3dc'],outer:['#724154','#ac7289','#d6a4b4','#eac9ce'],inner:['#6f243e','#a83d65','#d77da0','#f0b3c7']},
+    blush:{bud:['#91566d','#d18fa9','#edbccc','#f6dce2'],outer:['#80566a','#b58b9b','#e1b7c4','#f2d6d8'],inner:['#853652','#b85e7c','#dd98ad','#f3c8d1']},
+    ivory:{bud:['#8a8870','#c4baa0','#e9dfc6','#faf0da'],outer:['#74765e','#b2ae92','#e0d7bd','#f4ead6'],inner:['#9b8464','#c8b38e','#e8d8b6','#fff1d7']}
+  };
+  function lotusPetal(c,L,b,shade,bend,root){
+    c.save();c.translate(0,-root);
+    const g=c.createLinearGradient(0,0,bend,-L);
+    g.addColorStop(0,shade[0]);g.addColorStop(.35,shade[1]);g.addColorStop(.77,shade[2]);g.addColorStop(1,shade[3]);
+    c.beginPath();c.moveTo(0,1);c.bezierCurveTo(-b*.82,-L*.13,-b*1.13,-L*.58,bend,-L);
+    c.bezierCurveTo(bend+b*.8,-L*.77,b*1.05,-L*.32,0,1);c.closePath();c.fillStyle=g;c.fill();
+    c.lineWidth=.6;c.strokeStyle='rgba(255,237,224,.25)';c.stroke();
+    // Soft highlight on one shoulder, with a fine central fold.
+    c.save();c.clip();const h=c.createLinearGradient(-b,0,b,0);h.addColorStop(0,'rgba(0,0,0,.08)');h.addColorStop(.40,'rgba(255,240,227,.19)');h.addColorStop(.62,'rgba(255,240,227,.035)');h.addColorStop(1,'rgba(0,0,0,.14)');c.fillStyle=h;c.fillRect(-b*1.5,-L,b*3,L+2);c.restore();
+    c.beginPath();c.moveTo(0,-L*.10);c.quadraticCurveTo(-b*.09,-L*.54,bend,-L*.91);c.strokeStyle='rgba(255,238,224,.20)';c.lineWidth=.5;c.stroke();c.restore();
   }
-  function drawFlower(c,r,color,seed){
-    const R=rng(seed),shade=petals[color];
-    const rings=[{n:11,l:1,b:.29},{n:9,l:.77,b:.31},{n:7,l:.55,b:.31},{n:5,l:.35,b:.28}];
-    for(let j=0;j<rings.length;j++){const v=rings[j];for(let i=0;i<v.n;i++){c.save();c.rotate(i*TAU/v.n+j*.34+(R()-.5)*.12);petal(c,r*v.l*(.88+R()*.16),r*v.l*v.b,shade,(R()-.5)*r*.13);c.restore();}}
-    c.fillStyle=radial(c,0,0,r*.15,[[0,'#b7a375'],[.75,'#88734e'],[1,'#69573e']]);ellipse(c,0,0,r*.12,r*.12);c.fill();
-    for(let i=0;i<12;i++){const a=i*2.39996,rr=r*.09*Math.sqrt(i/12);ellipse(c,Math.cos(a)*rr,Math.sin(a)*rr,r*.013,r*.013);c.fillStyle='#d6bf86';c.fill();}
+  // Two pointed green sepals remain underneath the bud as it opens.
+  function sepal(c,r,angle,open){
+    c.save();c.rotate(angle);const L=r*lerp(.66,.94,open),b=r*lerp(.19,.22,open);
+    const g=c.createLinearGradient(-b,0,b,-L);g.addColorStop(0,'#153b32');g.addColorStop(.5,'#58734e');g.addColorStop(1,'#819267');
+    c.beginPath();c.moveTo(0,r*.10);c.bezierCurveTo(-b*1.4,-L*.18,-b*.82,-L*.73,b*.16,-L);c.bezierCurveTo(b*.96,-L*.68,b*1.24,-L*.31,0,r*.10);c.closePath();c.fillStyle=g;c.fill();c.strokeStyle='rgba(161,185,133,.30)';c.lineWidth=.7;c.stroke();
+    c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(-b*.12,-L*.55,b*.16,-L*.94);c.strokeStyle='rgba(191,205,153,.25)';c.lineWidth=.7;c.stroke();c.restore();
+  }
+  // Closed top-view bud: a nearly round outline and broad, overlapping folds.
+  // The folds are curved seams, never the pointed tips of a tiny open flower.
+  function drawBud(c,q,tone){
+    const [dark,mid,light,pale]=tone;
+    c.save();c.scale(q,q);
+    c.beginPath();c.moveTo(-.04,-1);c.bezierCurveTo(.48,-1.03,.97,-.65,.99,-.11);c.bezierCurveTo(1.04,.48,.65,.99,.04,1.02);c.bezierCurveTo(-.52,1.05,-1.02,.60,-1.01,.03);c.bezierCurveTo(-1.03,-.53,-.59,-.98,-.04,-1);c.closePath();
+    const g=c.createRadialGradient(-.30,-.43,.04,.04,.07,1.15);g.addColorStop(0,pale);g.addColorStop(.55,light);g.addColorStop(.86,mid);g.addColorStop(1,dark);c.fillStyle=g;c.fill();c.save();c.clip();
+    // Each closed petal wraps around the central fold and overlaps its neighbor.
+    const fold=(make,from,to)=>{c.beginPath();make();c.closePath();const h=c.createLinearGradient(...from,...to);h.addColorStop(0,mid);h.addColorStop(.60,light);h.addColorStop(1,pale);c.fillStyle=h;c.fill();c.strokeStyle='rgba(255,238,227,.48)';c.lineWidth=.021;c.stroke();};
+    fold(()=>{c.moveTo(-1.08,-.48);c.bezierCurveTo(-.61,-.52,-.22,-.52,.04,-.29);c.bezierCurveTo(.27,-.58,.66,-.67,1.10,-.52);c.lineTo(.9,-1.2);c.lineTo(-.9,-1.2);},[-.1,-.2],[.1,-1]);
+    fold(()=>{c.moveTo(-1.04,-.54);c.bezierCurveTo(-.54,-.59,-.34,-.34,-.29,.06);c.bezierCurveTo(-.19,.46,.01,.77,.35,1.06);c.lineTo(-1.13,1.1);},[-.14,.24],[-.91,-.25]);
+    fold(()=>{c.moveTo(.04,-.29);c.bezierCurveTo(.36,-.43,.66,-.57,1.04,-.54);c.lineTo(1.14,.93);c.lineTo(.24,1.13);c.bezierCurveTo(.35,.68,.23,.30,-.04,.10);c.bezierCurveTo(-.12,-.01,-.09,-.18,.04,-.29);},[.15,.2],[.96,-.36]);
+    fold(()=>{c.moveTo(-.29,.06);c.bezierCurveTo(-.15,.19,-.03,.39,.19,.43);c.bezierCurveTo(.21,.66,.11,.85,-.02,.95);c.bezierCurveTo(-.27,.70,-.38,.39,-.29,.06);},[.16,.52],[-.34,.17]);
+    c.restore();c.restore();
+  }
+  function drawFlower(c,r,color,seed,openness){
+    const R=rng(seed),t=lotusTones[color],open=clamp(openness,0,1);
+    const sepalAngle=seed*.019;
+    sepal(c,r,sepalAngle,open);sepal(c,r,sepalAngle+2.55,open);
+    const rings=[{n:8,l:.91,b:.34,root:.05,delay:0},{n:8,l:.72,b:.38,root:.09,delay:.12},{n:6,l:.51,b:.43,root:.11,delay:.26},{n:5,l:.32,b:.49,root:.13,delay:.37}];
+    for(let j=0;j<rings.length;j++){
+      const v=rings[j], unfold=ease((open-v.delay)/(1-v.delay));
+      for(let i=0;i<v.n;i++){
+        const jitter=(R()-.5)*.13, lengthNoise=.92+R()*.12, bend=(R()-.5)*r*.10;
+        if(unfold<.001)continue;
+        c.save();c.globalAlpha*=ease(unfold/.25);c.rotate(i*TAU/v.n+j*.39+jitter+(1-unfold)*.22);
+        const L=r*v.l*lengthNoise*lerp(.28,1,unfold),root=r*lerp(.12,v.root,unfold);
+        lotusPetal(c,L,L*lerp(.49,v.b,unfold),j<2?t.outer:t.inner,bend*unfold,root);c.restore();
+      }
+    }
+    // The rounded folded cup recedes while the surrounding rings unfold.
+    const cup=ease(open/.78),q=r*lerp(.47,.13,cup);
+    if(cup<1){c.save();c.globalAlpha*=1-ease((open-.43)/.35);drawBud(c,q,t.bud);c.restore();}
+    const reveal=ease((open-.50)/.50);
+    if(reveal>0){c.save();c.globalAlpha*=reveal;
+      const radius=r*.145;
+      c.fillStyle=radial(c,-radius*.22,-radius*.28,radius*1.3,[[0,'#ebc474'],[.6,'#b78a42'],[1,'#77502a']]);ellipse(c,0,0,radius*.90,radius*.90);c.fill();
+      for(let i=0;i<18;i++){const a=i*2.39996,rr=radius*(.37+.55*Math.sqrt(i/18));const x=Math.cos(a)*rr,y=Math.sin(a)*rr;ellipse(c,x,y,r*.020,r*.015,a);c.fillStyle=i%3===0?'#ffe3a0':'#d6a04f';c.fill();}
+      c.restore();
+    }
+  }
+  function plantSprite(p,frame=0){
+    if(p.frames.has(frame))return p.frames.get(frame);
+    const sprite=layer(p.spriteSize,p.spriteSize),c=sprite.getContext('2d');
+    c.scale(DPR,DPR);c.translate(p.spriteSize/(2*DPR),p.spriteSize/(2*DPR));
+    if(p.type==='pad')drawPad(c,p.r,p.angle);
+    else drawFlower(c,p.r,p.color,p.seed,frame/BLOOM_FRAMES);
+    p.frames.set(frame,sprite);return sprite;
   }
   function buildPlants(){
-    plants=plantLayout.map((p,i)=>{const r=p.r*scale,s=Math.ceil((r+6)*2*DPR),sprite=layer(s,s),c=sprite.getContext('2d');c.scale(DPR,DPR);c.translate(s/(2*DPR),s/(2*DPR));if(p.type==='pad')drawPad(c,r,p.angle);else drawFlower(c,r,p.color,130+i*47);return {...p,r,sprite,phase:i*2.37};});
+    const previous=new Map(plants.map(p=>[p.id,p]));
+    plants=plantLayout.map((p,i)=>{
+      const r=p.r*scale,old=previous.get(i);
+      return {...p,id:i,r,spriteSize:Math.ceil((r+6)*2*DPR),frames:new Map(),seed:130+i*47,phase:i*2.37,
+        bloom:old?.bloom??0,bloomTarget:old?.bloomTarget??0,wobbleAge:old?.wobbleAge??SETTINGS.padWobbleSeconds,wobbleSign:old?.wobbleSign??1};
+    });
+    // Pads sit beneath flowers, both visually and for hit testing.
+    plants.sort((a,b)=>(a.type==='flower')-(b.type==='flower'));
   }
-  function drawPlants(){
-    for(const p of plants){const x=p.x*W+Math.sin(time*.19+p.phase)*2*scale,y=p.y*H+Math.cos(time*.13+p.phase)*2*scale;
-      ctx.save();ctx.translate(x,y);ctx.rotate(Math.sin(time*.095+p.phase)*.035);ctx.fillStyle=radial(ctx,2,4,p.r*1.15,[[0,'rgba(0,8,11,.36)'],[.72,'rgba(0,8,11,.18)'],[1,'rgba(0,8,11,0)']]);ellipse(ctx,2,4,p.r*1.16,p.r*1.12);ctx.fill();
-      const d=p.sprite.width/DPR;ctx.globalAlpha=p.type==='pad'?.89:.92;ctx.drawImage(p.sprite,-d/2,-d/2,d,d);ctx.restore();
+  function plantPose(p){
+    const age=p.wobbleAge, active=p.type==='pad'&&age<SETTINGS.padWobbleSeconds;
+    const envelope=active?Math.exp(-3.4*age)*(1-ease(age/SETTINGS.padWobbleSeconds)):0;
+    const swing=envelope*Math.sin(age*16)*p.wobbleSign;
+    const shift=envelope*Math.sin(age*11)*p.wobbleSign;
+    // Keep flower centers out of the sticky navigation and away from the very edge.
+    const top=W<=900?70:82;
+    const baseX=p.type==='flower'?clamp(p.x*W,p.r*.85,W-p.r*.85):p.x*W;
+    const baseY=p.type==='flower'?clamp(p.y*H,Math.min(H*.45,top+p.r*.75),Math.max(H*.55,H-p.r*.85)):p.y*H;
+    return {x:baseX+Math.sin(time*.19+p.phase)*2*scale+shift*3*scale,
+      y:baseY+Math.cos(time*.13+p.phase)*2*scale+shift*1.5*scale,
+      angle:Math.sin(time*.095+p.phase)*.035+swing*.19};
+  }
+  function drawPlants(dt){
+    for(const p of plants){
+      if(p.type==='flower'){
+        const step=dt/SETTINGS.lotusBloomSeconds;
+        p.bloom+=clamp(p.bloomTarget-p.bloom,-step,step);
+      }else p.wobbleAge=Math.min(SETTINGS.padWobbleSeconds,p.wobbleAge+dt);
+      const {x,y,angle}=plantPose(p), open=ease(p.bloom), radius=p.r*(p.type==='flower'?lerp(.66,1,open):1);
+      ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+      ctx.fillStyle=radial(ctx,2,4,radius*1.15,[[0,'rgba(0,8,11,.36)'],[.72,'rgba(0,8,11,.18)'],[1,'rgba(0,8,11,0)']]);ellipse(ctx,2,4,radius*1.16,radius*1.12);ctx.fill();
+      const sprite=plantSprite(p,p.type==='flower'?Math.round(p.bloom*BLOOM_FRAMES):0),d=sprite.width/DPR;
+      ctx.globalAlpha=p.type==='pad'?.89:.92;ctx.drawImage(sprite,-d/2,-d/2,d,d);ctx.restore();
     }
+  }
+  // Canvas stays pointer-events:none. Hit testing uses the same floating pose as drawing.
+  function plantAt(x,y){
+    for(let i=plants.length-1;i>=0;i--){
+      const p=plants[i],pose=plantPose(p),dx=x-pose.x,dy=y-pose.y;
+      const distance=Math.hypot(dx,dy);
+      const radius=p.type==='flower'?Math.max(19,p.r*lerp(.66,1,ease(p.bloom))):p.r;
+      if(distance>radius+4)continue;
+      if(p.type==='pad'){
+        const angle=(Math.atan2(dy,dx)-pose.angle-p.angle+TAU*3)%TAU;
+        if(distance>9&&(angle<.24||angle>TAU-.23))continue;
+      }
+      return p;
+    }
+    return null;
+  }
+  function touchPlant(p,x,y){
+    if(p.type==='flower')p.bloomTarget=1-p.bloomTarget;
+    else{p.wobbleAge=0;p.wobbleSign=x<plantPose(p).x?-1:1;}
+    const pose=plantPose(p);addRipple(pose.x,pose.y,p.type==='flower'?.65:.45);
   }
   // Ripple lifecycle: rings expand at constant speed and fade with a smooth envelope.
   function addRipple(x,y,strength=1){if(ripples.length>=SETTINGS.maxRipples)ripples.shift();ripples.push({x,y,age:0,strength});}
@@ -266,10 +375,10 @@
     ripples=[];render(0);
   }
   let plantRippleClock=4;
-  function render(dt){water();drawRipples(dt);for(const f of [...fish].sort((a,b)=>b.depth-a.depth))f.draw();drawPlants();}
+  function render(dt){water();drawRipples(dt);for(const f of [...fish].sort((a,b)=>b.depth-a.depth))f.draw();drawPlants(dt);}
   function tick(now){
     raf=0;if(paused||document.hidden)return;const dt=last?Math.min((now-last)/1000,.05):0;last=now;time+=dt;pointer.age+=dt;
-    for(const f of fish)f.update(dt);plantRippleClock-=dt;if(plantRippleClock<0){const flowers=plants.filter(p=>p.type==='flower'),p=flowers[Math.floor(Math.random()*flowers.length)];addRipple(p.x*W,p.y*H,.38);plantRippleClock=rand(5,10);}
+    for(const f of fish)f.update(dt);plantRippleClock-=dt;if(plantRippleClock<0){const flowers=plants.filter(p=>p.type==='flower'),p=flowers[Math.floor(Math.random()*flowers.length)];const pose=plantPose(p);addRipple(pose.x,pose.y,.38);plantRippleClock=rand(5,10);}
     render(dt);raf=requestAnimationFrame(tick);
   }
   function updateMotion(){motionButton.setAttribute('aria-pressed',String(paused));motionButton.setAttribute('aria-label',paused?'Resume pond animation':'Pause pond animation');motionLabel.textContent=paused?'Resume pond':'Pause pond';if(raf){cancelAnimationFrame(raf);raf=0;}last=0;if(!paused&&!document.hidden)raf=requestAnimationFrame(tick);else if(!document.hidden)render(0);}
@@ -278,11 +387,15 @@
     motionButton.addEventListener('click',()=>{paused=!paused;updateMotion();});mq.addEventListener('change',e=>{paused=e.matches;updateMotion();});
     document.addEventListener('visibilitychange',()=>{pointer.inside=false;pointer.age=Infinity;updateMotion();});
     function input(e){if(paused||e.target.closest('a,button,nav,input,textarea,select'))return;const moved=Math.hypot(e.clientX-pointer.lastX,e.clientY-pointer.lastY);pointer.x=e.clientX;pointer.y=e.clientY;pointer.age=0;pointer.inside=true;if((moved>12||e.type==='pointerdown')&&time-pointer.lastRipple>SETTINGS.rippleInterval){addRipple(pointer.x,pointer.y,.74);pointer.lastX=pointer.x;pointer.lastY=pointer.y;pointer.lastRipple=time;}}
-    // Use click (also emitted by a mobile tap), not pointerdown, so scrolling
-    // and selecting text do not accidentally trigger the Easter egg.
+    // Use click (also emitted by a mobile tap) so scrolling does not trigger a plant.
+    // Actual foreground links, buttons, text and content panels always take priority.
+    const protectedTarget=e=>e.target.closest('a,button,nav,input,textarea,select,label,.panel,.site-header,.site-footer,h1,h2,h3,p,.eyebrow,.hero-meta,.section-heading,.pond-note');
     window.addEventListener('click',e=>{
-      if(paused||document.hidden||e.button!==0||e.target.closest('a,button,nav,input,textarea,select,.panel,.site-header,.site-footer,.hero-copy,.section-heading,.pond-note'))return;
+      if(paused||document.hidden||e.button!==0||protectedTarget(e))return;
       if(window.getSelection()?.toString())return;
+      const plant=plantAt(e.clientX,e.clientY);
+      if(plant){touchPlant(plant,e.clientX,e.clientY);return;}
+      if(e.target.closest('.hero-copy'))return;
       const selected=[...fish].sort((a,b)=>a.depth-b.depth).find(f=>f.hitTest(e.clientX,e.clientY));
       if(selected)selected.startRun(e.clientX,e.clientY);
     },{passive:true});
