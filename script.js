@@ -7,7 +7,7 @@
   const lerp = (a,b,t) => a+(b-a)*t;
   const rand = (a,b) => a+Math.random()*(b-a);
   const angleDiff = (a,b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
-  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, rippleInterval: .14, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66, lotusBloomSeconds: 1.55, padWobbleSeconds: 1.45 };
+  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, rippleInterval: .14, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66, lotusBloomSeconds: 1.55, padWobbleSeconds: 1.45, gazeTurnSeconds: .38, gazeHoldSeconds: 1.2, gazeReleaseSeconds: .42, diveDoubleTapMs: 420 };
   const FISH_SPECS = [
     {size:.72,speed:43,depth:.08,base:'#d8a72d',light:'#fae08a',dark:'#8b6414',mark:'#fff2c1',pattern:0,guide:true},
     {size:.88,speed:42,depth:.23,base:'#ddd9c6',light:'#f5edda',dark:'#929e98',mark:'#aa654d',pattern:2},
@@ -276,6 +276,9 @@
       addRipple(this.x,this.y,1.5);
     }
     update(dt){
+      // Keep the animals hovering while they make eye contact underwater.
+      // Their existing state, heading and speed resume unchanged afterward.
+      if(dive.gazing){this.phase=(this.phase+dt*.85)%TAU;return;}
       const s=scale, L=this.length;this.timer-=dt;this.cooldown=Math.max(0,this.cooldown-dt);this.interestClock-=dt;this.wanderTimer-=dt;
       const dx=pointer.x-this.x,dy=pointer.y-this.y,d=Math.hypot(dx,dy),curious=activePointer(), small=this.size<.96;
       const guideCurious=this.isGuide&&pointer.inside;
@@ -448,13 +451,24 @@
       @media(prefers-reduced-motion:reduce){.pond-stone *{transition:none}}
     `;document.head.append(style);
     const stone=document.createElement('button');stone.className='pond-stone';stone.type='button';stone.setAttribute('aria-label','Dive beneath the pond');stone.innerHTML='<span class="pond-pebble" aria-hidden="true"></span><span>Below the surface</span>';document.body.append(stone);
-    const modal=document.createElement('dialog');modal.className='pond-dive';modal.setAttribute('aria-labelledby','dive-title');modal.innerHTML=`<canvas aria-hidden="true"></canvas><div class="dive-header"><div><small>MOONLIT POND / UNDERWATER</small><h2 id="dive-title">Beneath the surface.</h2></div><button type="button" data-surface>Return to surface</button></div><div class="dive-tools"><span>Drag to look around · Tap a koi · Arrow keys to turn</span><button type="button" data-turn="-1" aria-label="Look left">←</button><button type="button" data-turn="1" aria-label="Look right">→</button><button type="button" data-dive-motion>Pause</button></div>`;document.body.append(modal);
+    const modal=document.createElement('dialog');modal.className='pond-dive';modal.setAttribute('aria-labelledby','dive-title');modal.innerHTML=`<canvas aria-hidden="true"></canvas><div class="dive-header"><div><small>MOONLIT POND / UNDERWATER</small><h2 id="dive-title">Beneath the surface.</h2></div><button type="button" data-surface>Return to surface</button></div><div class="dive-tools"><span>Drag to look around · Tap a koi to startle it · Double-tap to get their attention</span><button type="button" data-turn="-1" aria-label="Look left">←</button><button type="button" data-turn="1" aria-label="Look right">→</button><button type="button" data-dive-motion>Pause</button></div>`;document.body.append(modal);
     const cv=modal.querySelector('canvas'),c=cv.getContext('2d',{alpha:false}),back=modal.querySelector('[data-surface]'),pauseBtn=modal.querySelector('[data-dive-motion]');
     let w=1,h=1,ratio=1,yaw=.24,pitch=.12,drag=null,clock=0,frame=0,previous=0,divePaused=false,active=false,focusBefore=null,bodyOverflow='';
     const points=[];const random=rng(92341);
     // The projected hit regions match the latest rendered camera frame.
     let fishHits=[], hitFaces=[], bubbles=[], breathClock=.25;
     const maxBubbles=78;
+    let gazeStart=-Infinity,pendingTap=null;
+    const gazeDuration=SETTINGS.gazeTurnSeconds+SETTINGS.gazeHoldSeconds+SETTINGS.gazeReleaseSeconds;
+    function gazeWeight(){
+      const age=clock-gazeStart,turn=SETTINGS.gazeTurnSeconds,hold=SETTINGS.gazeHoldSeconds;
+      if(age<0||age>=gazeDuration)return 0;
+      if(age<turn)return ease(age/turn);
+      if(age<turn+hold)return 1;
+      return 1-ease((age-turn-hold)/SETTINGS.gazeReleaseSeconds);
+    }
+    function clearTap(){if(pendingTap)clearTimeout(pendingTap.timer);pendingTap=null;}
+    function attractGaze(){if(active&&!divePaused&&!document.hidden)gazeStart=clock;}
     function bubble(x,y,z,r=rand(.035,.09)){
       if(bubbles.length>=maxBubbles)bubbles.shift();
       bubbles.push({x,y,z,r,age:0,life:rand(4,8),speed:rand(.37,.85),phase:rand(0,TAU)});
@@ -470,7 +484,7 @@
       }
       for(const f of fish){
         f.diveBubbleClock=(f.diveBubbleClock||0)-dt;
-        if(f.state==='running'&&f.diveBubbleClock<=0){const [x,y,z]=fishPosition(f);bubble(x,y-.2,z,rand(.035,.075));f.diveBubbleClock=.11;}
+        if(f.state==='running'&&gazeWeight()===0&&f.diveBubbleClock<=0){const [x,y,z]=fishPosition(f);bubble(x,y-.2,z,rand(.035,.075));f.diveBubbleClock=.11;}
       }
       for(const b of bubbles){b.age+=dt;b.y+=b.speed*dt;b.x+=Math.sin(b.phase+b.age*2)*dt*.07;b.z+=Math.cos(b.phase+b.age*1.4)*dt*.04;}
       bubbles=bubbles.filter(b=>b.age<b.life&&b.y<3.7);
@@ -533,9 +547,16 @@
       // tapered 3D body meshes. Tail deflection increases smoothly toward rear.
       for(const f of fish){
         owner=f;
-        const spec=FISH_SPECS[f.i],sz=1.55*spec.size,[fx,fy0,fz]=fishPosition(f),g=f.legAmount||0,fy=fy0+g*.045*Math.sin((f.runPhase||0)*2),a=Math.atan2(Math.sin(f.heading)*8.8/H,Math.cos(f.heading)*11.5/W),ca=Math.cos(a),sa=Math.sin(a);
-        const bend=x=>Math.pow(clamp((.16-x)/.9,0,1),2)*.095*Math.sin(f.phase-x*3);
-        const world=(x,y,z)=>{const zz=(z+bend(x))*sz;return [fx+x*sz*ca-zz*sa,fy+y*sz,fz+x*sz*sa+zz*ca];};
+        const spec=FISH_SPECS[f.i],sz=1.55*spec.size,[fx,fy0,fz]=fishPosition(f);
+        const attention=gazeWeight(),g=(f.legAmount||0)*(1-attention),fy=fy0+g*.045*Math.sin((f.runPhase||0)*2);
+        const swimYaw=Math.atan2(Math.sin(f.heading)*8.8/H,Math.cos(f.heading)*11.5/W);
+        // Invert the orbit camera's rotation to locate its actual world position.
+        const lookX=distance*cp*sy-fx,lookY=distance*sp-fy,lookZ=distance*cp*cy-fz;
+        const lookYaw=Math.atan2(lookZ,lookX),lookPitch=Math.atan2(lookY,Math.hypot(lookX,lookZ));
+        const a=swimYaw+angleDiff(swimYaw,lookYaw)*attention,tilt=lookPitch*attention;
+        const ca=Math.cos(a),sa=Math.sin(a),ct=Math.cos(tilt),st=Math.sin(tilt);
+        const bend=x=>Math.pow(clamp((.16-x)/.9,0,1),2)*.095*Math.sin(f.phase-x*3)*(1-.85*attention);
+        const world=(x,y,z)=>{const xx=(x*ct-y*st)*sz,yy=(x*st+y*ct)*sz,zz=(z+bend(x))*sz;return [fx+xx*ca-zz*sa,fy+yy,fz+xx*sa+zz*ca];};
         const base=color(spec.base),mark=color(spec.mark),light=color(spec.light),dark=color(spec.dark);
         const center=project(fx,fy,fz),head=project(...world(.44,0,0)),tail=project(...world(-.75,0,0));
         if(center&&head&&tail)fishHits.push({f,center,head,tail,r:clamp(focal*sz*.15/center.z+8,12,34)});
@@ -578,9 +599,9 @@
       c.globalAlpha=1;const vignette=c.createRadialGradient(w*.5,h*.40,Math.min(w,h)*.2,w*.5,h*.5,Math.max(w,h)*.78);vignette.addColorStop(0,'#06182400');vignette.addColorStop(1,'#03101a99');c.fillStyle=vignette;c.fillRect(0,0,w,h);drawGoggles();
     }
     function animate(now){frame=0;if(!active||divePaused||document.hidden)return;const dt=previous?Math.min(.05,(now-previous)/1000):0;previous=now;clock+=dt;if(paused){time+=dt;updateFloating(dt);for(const f of fish)f.update(dt);}updateBubbles(dt);render3D();frame=requestAnimationFrame(animate);}
-    function sync(){if(frame)cancelAnimationFrame(frame);frame=0;previous=0;pauseBtn.textContent=divePaused?'Resume':'Pause';pauseBtn.setAttribute('aria-pressed',String(divePaused));if(active&&!document.hidden){render3D();if(!divePaused)frame=requestAnimationFrame(animate);}}
+    function sync(){if(divePaused||document.hidden)clearTap();if(frame)cancelAnimationFrame(frame);frame=0;previous=0;pauseBtn.textContent=divePaused?'Resume':'Pause';pauseBtn.setAttribute('aria-pressed',String(divePaused));if(active&&!document.hidden){render3D();if(!divePaused)frame=requestAnimationFrame(animate);}}
     function open(){if(active||!c)return;focusBefore=document.activeElement;bodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';pointer.inside=false;active=true;divePaused=mq.matches||paused;modal.showModal();fit();bubbles=[];breathClock=.20;for(let i=0;i<12;i++)bubble(rand(-5,5),rand(-2,2),rand(-4,4),rand(.035,.085));back.focus();sync();}
-    function cleanup(){if(!active)return;active=false;if(frame)cancelAnimationFrame(frame);frame=0;drag=null;document.body.style.overflow=bodyOverflow;focusBefore?.focus({preventScroll:true});}
+    function cleanup(){if(!active)return;clearTap();gazeStart=-Infinity;active=false;if(frame)cancelAnimationFrame(frame);frame=0;drag=null;document.body.style.overflow=bodyOverflow;focusBefore?.focus({preventScroll:true});}
     stone.addEventListener('click',open);back.addEventListener('click',()=>modal.close());modal.addEventListener('close',cleanup);
     pauseBtn.addEventListener('click',()=>{divePaused=!divePaused;sync();});mq.addEventListener('change',e=>{if(active){divePaused=e.matches;sync();}});
     function turn(dx,dy=0){yaw+=dx;pitch=clamp(pitch+dy,-.42,.55);if(active)render3D();}
@@ -595,10 +616,9 @@
       for(const hit of fishHits){const a=hit.head,b=hit.tail,dx=b.x-a.x,dy=b.y-a.y,t=clamp(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1),0,1),d=Math.hypot(x-a.x-t*dx,y-a.y-t*dy);if(d<hit.r)candidates.push({...hit,d});}
       candidates.sort((a,b)=>a.d-b.d||a.center.z-b.center.z);return candidates[0]?.f;
     }
-    function scareFish(e){
-      if(divePaused||document.hidden)return;
-      const rect=cv.getBoundingClientRect(),f=pickFish((e.clientX-rect.left)*w/rect.width,(e.clientY-rect.top)*h/rect.height);
-      if(!f||f.state==='running')return;
+    function scareFish(f){
+      if(!active||divePaused||document.hidden||!f||f.state==='running')return;
+      gazeStart=-Infinity;
       f.startRun(f.x,f.y);
       // Prefer a direction away from the viewer, then let existing wall steering
       // and separation guide the koi naturally through the shared pond.
@@ -606,14 +626,29 @@
       f.runHeading=f.heading+clamp(angleDiff(f.heading,away),-1.25,1.25);
       const [x,y,z]=fishPosition(f);for(let i=0;i<9;i++)bubble(x+rand(-.22,.22),y+rand(-.18,.12),z+rand(-.22,.22),rand(.045,.11));
     }
+    // Delay a single tap briefly: a double tap must not also startle a fish.
+    // Capture the fish at the first tap, not at the delayed callback.
+    function handleTap(e){
+      if(divePaused||document.hidden)return;
+      const now=performance.now(),x=e.clientX,y=e.clientY;
+      if(pendingTap){
+        const prev=pendingTap;
+        if(now-prev.time<=SETTINGS.diveDoubleTapMs&&Math.hypot(x-prev.x,y-prev.y)<=44){clearTap();attractGaze();return;}
+        clearTap();scareFish(prev.f);
+      }
+      const rect=cv.getBoundingClientRect(),f=pickFish((x-rect.left)*w/rect.width,(y-rect.top)*h/rect.height);
+      const tap={x,y,time:now,f,timer:0};
+      tap.timer=setTimeout(()=>{if(pendingTap===tap){pendingTap=null;scareFish(tap.f);}},SETTINGS.diveDoubleTapMs);
+      pendingTap=tap;
+    }
     cv.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};cv.setPointerCapture(e.pointerId);});
     cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)>7)drag.moved=true;if(drag.moved)turn((drag.x-e.clientX)*.005,(e.clientY-drag.y)*.004);drag.x=e.clientX;drag.y=e.clientY;});
-    cv.addEventListener('pointerup',e=>{if(!drag||drag.id!==e.pointerId)return;const tapped=!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=7;drag=null;if(tapped)scareFish(e);});
+    cv.addEventListener('pointerup',e=>{if(!drag||drag.id!==e.pointerId)return;const tapped=!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=7;drag=null;if(tapped)handleTap(e);});
     for(const type of ['pointercancel','lostpointercapture'])cv.addEventListener(type,()=>{drag=null;});
     window.addEventListener('resize',()=>{if(active){fit();render3D();}});document.addEventListener('visibilitychange',sync);
     function visibility(){const hero=document.getElementById('home');stone.hidden=!!hero&&hero.getBoundingClientRect().bottom<innerHeight*.55;}
     window.addEventListener('scroll',visibility,{passive:true});visibility();
-    return {get active(){return active;},get frozen(){return active&&divePaused;}};
+    return {get active(){return active;},get frozen(){return active&&divePaused;},get gazing(){return active&&clock-gazeStart<gazeDuration;}};
   })();
   if(ctx){
     resize();updateMotion();let resizeFrame=0;window.addEventListener('resize',()=>{if(resizeFrame)cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;resize();});},{passive:true});
