@@ -158,7 +158,7 @@
     plants=plantLayout.map((p,i)=>{
       const r=p.r*scale,old=previous.get(i);
       return {...p,id:i,r,spriteSize:Math.ceil((r+6)*2*DPR),frames:new Map(),seed:130+i*47,phase:i*2.37,
-        bloom:old?.bloom??0,bloomTarget:old?.bloomTarget??0,wobbleAge:old?.wobbleAge??SETTINGS.padWobbleSeconds,wobbleSign:old?.wobbleSign??1};
+        bloom:old?.bloom??(p.type==='flower'&&p.color!=='ivory'?1:0),bloomTarget:old?.bloomTarget??(p.type==='flower'&&p.color!=='ivory'?1:0),wobbleAge:old?.wobbleAge??SETTINGS.padWobbleSeconds,wobbleSign:old?.wobbleSign??1};
     });
     // Pads sit beneath flowers, both visually and for hit testing.
     plants.sort((a,b)=>(a.type==='flower')-(b.type==='flower'));
