@@ -23,6 +23,42 @@
   const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
   let paused = mq.matches, raf = 0, last = 0, time = 0, W = 1, H = 1, DPR = 1, scale = 1;
   let fish = [], plants = [], ripples = [], waterLayer, causticsLayer;
+  // Six subdued palettes. Edit these hex values to customize the water, not the koi.
+  // Roles: surface base/mid/end, moonlight, halo, side reflection, caustics,
+  // highlights, ripples, underwater top/mid/deep/bottom, fog, floor and stone.
+  const THEME_ROLES=['base','mid','end','moon','halo','side','caustic','reflection','ripple','diveTop','diveMid','diveDeep','diveBottom','fog','floor','rock'];
+  const THEME_DATA=[
+    ['midnight','Midnight Moon',['071820','102b33','071a22','658d90','36686c','285b53','9abfb8','b2cbc3','b3d6cf','27616a','123d4a','0a2631','071b25','0e3842','1b3d3d','314c4c']],
+    ['emerald','Emerald Garden',['071a15','173d2d','081d18','779f77','527c55','3c6c50','a4c6a0','c3d6b0','b8d8b1','386b52','214836','102d24','081d17','194135','234b38','405e48']],
+    ['sakura','Sakura Twilight',['201326','40283f','211524','bc8c9e','926579','663d56','c8a3b9','e0bdc9','e2b9ce','805369','4c3048','291d35','191425','493043','553849','6a4c5c']],
+    ['golden','Golden Sunset',['211b15','59402c','241a14','d2ad72','b08b57','785433','d5b986','e7cda5','e9cca2','87613d','523c28','30271e','1e1914','4f3928','56422b','72563b']],
+    ['ocean','Ocean Blue',['061527','123653','091b2b','719faf','40778b','28516e','90b9d0','abcde0','b7d7e7','326a91','1b4564','102b46','091b2c','173c5c','22465c','395773']],
+    ['amethyst','Amethyst Night',['110e23','2b2348','16122a','9c8fbd','655580','4c3c6e','b5a6d7','d3c4e7','d9c8ee','6b5a8c','443561','271f43','151329','352954','403553','57496b']]
+  ];
+  const hexRGB=hex=>[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16));
+  const rgb=(v,a=1)=>`rgba(${v.map(n=>Math.round(n)).join(',')},${a})`;
+  const palettes=Object.fromEntries(THEME_DATA.map(([id,name,colors])=>[id,Object.fromEntries(THEME_ROLES.map((role,i)=>[role,hexRGB(colors[i])]))]));
+  const themeKey='rhythmicmind-pond-theme';
+  let themeId='midnight';
+  try{const saved=localStorage.getItem(themeKey);if(Object.hasOwn(palettes,saved))themeId=saved;}catch(e){/* Private browsing can disable storage. */}
+  let themeFrom=palettes[themeId],themeTo=themeFrom,themeStart=-Infinity,oldWater=null,oldCaustics=null;
+  const themeDuration=950;
+  function themeMix(){const t=clamp((performance.now()-themeStart)/themeDuration,0,1);return t*t*(3-2*t);}
+  function currentPalette(){const t=themeMix();if(t>=1)return themeTo;return Object.fromEntries(THEME_ROLES.map(k=>[k,themeFrom[k].map((v,i)=>lerp(v,themeTo[k][i],t))]));}
+  function settleTheme(){themeStart=-Infinity;oldWater=null;oldCaustics=null;}
+  function setPondTheme(id){
+    if(!Object.hasOwn(palettes,id)||id===themeId)return;
+    const start=currentPalette();
+    themeId=id;themeFrom=start;themeTo=palettes[id];
+    try{localStorage.setItem(themeKey,id);}catch(e){}
+    const instant=mq.matches||(dive.active?dive.frozen:paused);
+    if(instant){settleTheme();}else{
+      buildWater(themeFrom);oldWater=waterLayer;oldCaustics=causticsLayer;themeStart=performance.now();
+    }
+    buildWater(themeTo);
+    syncThemeControls();
+    if(dive.active)dive.refreshTheme();else render(0);
+  }
   const pointer = {x:0,y:0,lastX:0,lastY:0,age:Infinity,inside:false,lastRipple:-10};
   const activePointer = () => pointer.inside && pointer.age < SETTINGS.idlePointerSeconds;
   function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed/4294967296; }; }
@@ -30,11 +66,11 @@
   function ellipse(c,x,y,rx,ry,rot=0) {c.beginPath();c.ellipse(x,y,rx,ry,rot,0,TAU);}
   function radial(c,x,y,r,stops) {const g=c.createRadialGradient(x,y,0,x,y,r);for(const [p,v] of stops)g.addColorStop(p,v);return g;}
   // Cached water gradients, fine film grain, and a subtle long-wave caustic field.
-  function buildWater() {
+  function buildWater(palette=themeTo) {
     const w=Math.ceil(W),h=Math.ceil(H);waterLayer=layer(w,h);const c=waterLayer.getContext('2d');
-    const base=c.createLinearGradient(0,0,W,H);base.addColorStop(0,'#071820');base.addColorStop(.45,'#102b33');base.addColorStop(1,'#071a22');c.fillStyle=base;c.fillRect(0,0,W,H);
-    c.fillStyle=radial(c,W*.77,H*.25,Math.max(W,H)*.67,[[0,'rgba(101,141,144,.29)'],[.36,'rgba(54,104,108,.17)'],[1,'rgba(9,28,35,0)']]);c.fillRect(0,0,W,H);
-    c.fillStyle=radial(c,W*.92,H*.66,Math.max(W,H)*.55,[[0,'rgba(40,91,83,.22)'],[1,'rgba(8,32,36,0)']]);c.fillRect(0,0,W,H);
+    const base=c.createLinearGradient(0,0,W,H);base.addColorStop(0,rgb(palette.base));base.addColorStop(.45,rgb(palette.mid));base.addColorStop(1,rgb(palette.end));c.fillStyle=base;c.fillRect(0,0,W,H);
+    c.fillStyle=radial(c,W*.77,H*.25,Math.max(W,H)*.67,[[0,rgb(palette.moon,.29)],[.36,rgb(palette.halo,.17)],[1,rgb(palette.base,0)]]);c.fillRect(0,0,W,H);
+    c.fillStyle=radial(c,W*.92,H*.66,Math.max(W,H)*.55,[[0,rgb(palette.side,.22)],[1,rgb(palette.base,0)]]);c.fillRect(0,0,W,H);
     const r=rng(9387), noise=layer(160,160),nc=noise.getContext('2d'),im=nc.createImageData(160,160);
     for(let i=0;i<im.data.length;i+=4){const v=r()>.5?210:15;im.data[i]=v;im.data[i+1]=v;im.data[i+2]=v;im.data[i+3]=Math.floor(r()*9);}
     nc.putImageData(im,0,0);c.fillStyle=c.createPattern(noise,'repeat');c.fillRect(0,0,W,H);
@@ -42,23 +78,33 @@
     for(let i=0;i<42;i++){
       const y=r()*(h+100),x=r()*(w+100)-50,len=45+r()*220,amp=4+r()*18;
       t.beginPath();t.moveTo(x,y);t.bezierCurveTo(x+len*.22,y+amp,x+len*.44,y-amp,x+len*.67,y+amp*.12);t.quadraticCurveTo(x+len*.83,y+amp*.65,x+len,y-amp*.12);
-      t.lineWidth=.5+r()*.85;t.strokeStyle=`rgba(154,191,184,${.013+r()*.028})`;t.stroke();
+      t.lineWidth=.5+r()*.85;t.strokeStyle=rgb(palette.caustic,.013+r()*.028);t.stroke();
     }
     // Fine horizontal moonlit reflections, concentrated on the right side.
     for(let i=0;i<85;i++){
       const y=r()*h,x=W*(.55+r()*.45),len=8+r()*70, fade=Math.exp(-Math.pow((y-H*.34)/(H*.42),2));
-      const g=t.createLinearGradient(x-len/2,y,x+len/2,y);g.addColorStop(0,'rgba(178,203,195,0)');g.addColorStop(.5,`rgba(178,203,195,${(.025+r()*.075)*fade})`);g.addColorStop(1,'rgba(178,203,195,0)');
+      const g=t.createLinearGradient(x-len/2,y,x+len/2,y);g.addColorStop(0,rgb(palette.reflection,0));g.addColorStop(.5,rgb(palette.reflection,(.025+r()*.075)*fade));g.addColorStop(1,rgb(palette.reflection,0));
       t.strokeStyle=g;t.lineWidth=.65;t.beginPath();t.moveTo(x-len/2,y);t.quadraticCurveTo(x,y+1.5,x+len/2,y);t.stroke();
     }
   }
   function water() {
-    ctx.drawImage(waterLayer,0,0,W,H);
-    ctx.globalAlpha=.8+.12*Math.sin(time*.19);ctx.drawImage(causticsLayer,-50+Math.sin(time*.11)*13,-50+Math.cos(time*.09)*9);ctx.globalAlpha=1;
+    const mix=themeMix(),palette=currentPalette(),alpha=.8+.12*Math.sin(time*.19);
+    const dx=-50+Math.sin(time*.11)*13,dy=-50+Math.cos(time*.09)*9;
+    if(oldWater&&mix<1){
+      ctx.drawImage(oldWater,0,0,W,H);ctx.globalAlpha=mix;
+      ctx.drawImage(waterLayer,0,0,W,H);
+      ctx.globalAlpha=alpha*(1-mix);ctx.drawImage(oldCaustics,dx,dy);
+      ctx.globalAlpha=alpha*mix;ctx.drawImage(causticsLayer,dx,dy);
+    }else{
+      oldWater=null;oldCaustics=null;ctx.drawImage(waterLayer,0,0,W,H);
+      ctx.globalAlpha=alpha;ctx.drawImage(causticsLayer,dx,dy);
+    }
+    ctx.globalAlpha=1;
     // Sparse moving wavelets. No full-screen bloom or expensive frame filters.
     for(let i=0;i<12;i++){
       const x=W*(.52+((i*.173)% .48)),y=H*((i*.119+.18)%1)+Math.sin(time*.17+i)*5,len=18+(i%5)*11;
       ctx.beginPath();ctx.moveTo(x-len,y);ctx.quadraticCurveTo(x,y+Math.sin(time*.35+i)*2,x+len,y);
-      ctx.strokeStyle=`rgba(184,210,200,${.012+.018*(.5+.5*Math.sin(time*.5+i))})`;ctx.lineWidth=.8;ctx.stroke();
+      ctx.strokeStyle=rgb(palette.reflection,.012+.018*(.5+.5*Math.sin(time*.5+i)));ctx.lineWidth=.8;ctx.stroke();
     }
   }
   // Organic placement anchored to screen edges. Shapes are drawn into small sprites.
@@ -212,7 +258,8 @@
   // Ripple lifecycle: rings expand at constant speed and fade with a smooth envelope.
   function addRipple(x,y,strength=1){if(ripples.length>=SETTINGS.maxRipples)ripples.shift();ripples.push({x,y,age:0,strength});}
   function drawRipples(dt){
-    for(let i=ripples.length-1;i>=0;i--){const r=ripples[i];r.age+=dt;if(r.age>2.8){ripples.splice(i,1);continue;}for(let j=0;j<2;j++){const a=r.age-j*.31;if(a<0)continue;const radius=(6+a*28)*scale,fade=Math.sin(Math.PI*clamp(a/2.8,0,1));ellipse(ctx,r.x,r.y,radius,radius*.84);ctx.lineWidth=.7;ctx.strokeStyle=`rgba(179,214,207,${.12*fade*r.strength*(1-j*.4)})`;ctx.stroke();}}
+    const palette=currentPalette();
+    for(let i=ripples.length-1;i>=0;i--){const r=ripples[i];r.age+=dt;if(r.age>2.8){ripples.splice(i,1);continue;}for(let j=0;j<2;j++){const a=r.age-j*.31;if(a<0)continue;const radius=(6+a*28)*scale,fade=Math.sin(Math.PI*clamp(a/2.8,0,1));ellipse(ctx,r.x,r.y,radius,radius*.84);ctx.lineWidth=.7;ctx.strokeStyle=rgb(palette.ripple,.12*fade*r.strength*(1-j*.4));ctx.stroke();}}
   }
   // Floating food and shed petals. Food temporarily takes priority over curiosity.
   let pellets=[], driftingPetals=[], petalClock=8, nextFoodId=0;
@@ -469,7 +516,7 @@
   }
   function resize(){
     const oldW=W,oldH=H;W=Math.max(1,window.innerWidth);H=Math.max(1,window.innerHeight);DPR=Math.min(window.devicePixelRatio||1,SETTINGS.maxDPR);scale=clamp(Math.min(W,H)/770,.60,1.1);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);
-    buildWater();buildPlants();if(!fish.length){fish=FISH_SPECS.slice(0,SETTINGS.fishCount).map((v,i)=>new Koi(v,i));}else{for(const f of fish){f.x=f.x/oldW*W;f.y=f.y/oldH*H;f.orbitRadius=(f.isGuide?SETTINGS.guideOrbitRadius:(64+f.i*11))*scale;}}
+    if(oldWater&&themeMix()<1){buildWater(themeFrom);oldWater=waterLayer;oldCaustics=causticsLayer;}else{oldWater=null;oldCaustics=null;}buildWater();buildPlants();if(!fish.length){fish=FISH_SPECS.slice(0,SETTINGS.fishCount).map((v,i)=>new Koi(v,i));}else{for(const f of fish){f.x=f.x/oldW*W;f.y=f.y/oldH*H;f.orbitRadius=(f.isGuide?SETTINGS.guideOrbitRadius:(64+f.i*11))*scale;}}
     for(const p of [...pellets,...driftingPetals]){p.x=p.x/oldW*W;p.y=p.y/oldH*H;}
     if(!fireflies.length&&oldW===1&&oldH===1)for(let i=0;i<4;i++)spawnFirefly(true);
     for(const p of fireflySparks){p.x=p.x/oldW*W;p.y=p.y/oldH*H;}
@@ -483,7 +530,51 @@
     updateFloating(dt);for(const f of fish)f.update(dt);plantRippleClock-=dt;if(plantRippleClock<0){const flowers=plants.filter(p=>p.type==='flower'),p=flowers[Math.floor(Math.random()*flowers.length)];const pose=plantPose(p);addRipple(pose.x,pose.y,.38);plantRippleClock=rand(5,10);}
     if(!dive.active){updateFireflies(dt);render(dt);}raf=requestAnimationFrame(tick);
   }
-  function updateMotion(){motionButton.setAttribute('aria-pressed',String(paused));motionButton.setAttribute('aria-label',paused?'Resume pond animation':'Pause pond animation');motionLabel.textContent=paused?'Resume pond':'Pause pond';if(raf){cancelAnimationFrame(raf);raf=0;}last=0;if(!paused&&!document.hidden)raf=requestAnimationFrame(tick);else if(!document.hidden)render(0);}
+  function updateMotion(){motionButton.setAttribute('aria-pressed',String(paused));motionButton.setAttribute('aria-label',paused?'Resume pond animation':'Pause pond animation');motionLabel.textContent=paused?'Resume pond':'Pause pond';if(raf){cancelAnimationFrame(raf);raf=0;}last=0;if(!paused&&!document.hidden)raf=requestAnimationFrame(tick);else if(!document.hidden){if(!dive.active)settleTheme();render(0);}}
+  // Theme controls are inserted in the existing motion-control area.
+  // Their independent, opaque background retains contrast in every palette.
+  let themeGroup,themePopup,themeButton;
+  function syncThemeControls(){
+    if(themeButton){
+      const selected=THEME_DATA.find(row=>row[0]===themeId);
+      themeButton.querySelector('.pond-theme-swatch').style.background=rgb(themeTo.halo);
+      themeButton.setAttribute('aria-label','Pond theme: '+selected[1]);
+      themePopup.querySelectorAll('button[data-pond-theme]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pondTheme===themeId)));
+    }
+    document.querySelectorAll('select[data-pond-theme]').forEach(select=>{select.value=themeId;});
+  }
+  function mountThemeControl(){
+    const style=document.createElement('style');
+    style.textContent=`
+      .pond-control-group{position:fixed;right:18px;bottom:18px;z-index:7;display:flex;align-items:stretch;gap:8px;font:11px/1.4 system-ui,sans-serif}
+      .pond-control-group .motion-control{position:static;align-self:stretch}
+      .pond-theme-control{position:relative;display:flex}
+      .pond-theme-toggle,.pond-theme-list button{display:flex;align-items:center;gap:9px;background:#091b23ee;border:1px solid #dcc39a47;border-radius:5px;padding:9px 12px;color:#ddc6a1;font:inherit;cursor:pointer}
+      .pond-theme-toggle:hover,.pond-theme-list button:hover,.pond-theme-list button[aria-pressed="true"]{border-color:#dcc39ab0;background:#182a31}
+      .pond-theme-toggle:focus-visible,.pond-theme-list button:focus-visible,.dive-tools select:focus-visible{outline:2px solid #e9c985;outline-offset:3px}
+      .pond-theme-swatch{display:inline-block;width:15px;height:15px;border-radius:50%;border:1px solid #f0e2c36b;flex:none}
+      .pond-theme-list{position:absolute;right:0;bottom:calc(100% + 10px);width:190px;max-width:calc(100vw - 24px);padding:7px;display:grid;gap:4px;background:#091820f5;border:1px solid #dcc39a47;border-radius:7px;box-shadow:0 9px 32px #0009}
+      .pond-theme-list[hidden]{display:none}
+      .pond-theme-list button{padding:9px 8px;text-align:left;width:100%;border-color:transparent;background:transparent;min-height:36px;color:#e6e4d8}
+      .pond-theme-list button[aria-pressed="true"]::after{content:'✓';margin-left:auto;color:#e2c793}
+      .dive-tools select{pointer-events:auto;padding:10px 12px;background:#102b36e8;border:1px solid #cdb78b66;border-radius:5px;color:#e8d9b8;font:12px system-ui,sans-serif;max-width:160px;cursor:pointer;color-scheme:dark}
+      @media(max-width:600px){.pond-control-group{right:12px;bottom:max(12px,env(safe-area-inset-bottom))}.pond-theme-list{right:auto;left:0}.pond-theme-toggle{padding:9px 10px}}
+      @media(max-height:420px){.pond-theme-list{max-height:calc(100vh - 80px);overflow:auto}}
+    `;document.head.append(style);
+    themeGroup=document.createElement('div');themeGroup.className='pond-control-group';
+    const control=document.createElement('div');control.className='pond-theme-control';
+    themeButton=document.createElement('button');themeButton.type='button';themeButton.className='pond-theme-toggle';themeButton.setAttribute('aria-expanded','false');themeButton.setAttribute('aria-controls','pond-theme-list');themeButton.innerHTML='<span class="pond-theme-swatch" aria-hidden="true"></span><span>Theme</span>';
+    themePopup=document.createElement('div');themePopup.className='pond-theme-list';themePopup.id='pond-theme-list';themePopup.hidden=true;themePopup.setAttribute('role','group');themePopup.setAttribute('aria-label','Pond colour themes');
+    for(const [id,name,colors] of THEME_DATA){
+      const b=document.createElement('button');b.type='button';b.dataset.pondTheme=id;b.innerHTML=`<span class="pond-theme-swatch" style="background:#${colors[4]}" aria-hidden="true"></span><span>${name}</span>`;
+      b.addEventListener('click',()=>{setPondTheme(id);close(true);});themePopup.append(b);
+    }
+    function close(focus=false){if(themePopup.hidden)return;themePopup.hidden=true;themeButton.setAttribute('aria-expanded','false');if(focus)themeButton.focus();}
+    themeButton.addEventListener('click',()=>{const open=themePopup.hidden;themePopup.hidden=!open;themeButton.setAttribute('aria-expanded',String(open));});
+    document.addEventListener('pointerdown',e=>{if(!control.contains(e.target))close();});
+    control.addEventListener('keydown',e=>{if(e.key==='Escape'&&!themePopup.hidden){e.stopPropagation();close(true);}});
+    control.append(themeButton,themePopup);motionButton.before(themeGroup);themeGroup.append(control,motionButton);syncThemeControls();
+  }
   // Underwater scene: real 3D coordinates, perspective camera and shaded body
   // meshes projected into Canvas 2D. No CDN, WebGL dependency or extra files.
   const dive = (()=>{
@@ -501,7 +592,7 @@
       @media(prefers-reduced-motion:reduce){.pond-stone *{transition:none}}
     `;document.head.append(style);
     const stone=document.createElement('button');stone.className='pond-stone';stone.type='button';stone.setAttribute('aria-label','Dive beneath the pond');stone.innerHTML='<span class="pond-pebble" aria-hidden="true"></span><span>Below the surface</span>';document.body.append(stone);
-    const modal=document.createElement('dialog');modal.className='pond-dive';modal.setAttribute('aria-labelledby','dive-title');modal.innerHTML=`<canvas aria-hidden="true"></canvas><div class="dive-header"><div><small>MOONLIT POND / UNDERWATER</small><h2 id="dive-title">Beneath the surface.</h2></div><button type="button" data-surface>Return to surface</button></div><div class="dive-tools"><span>Drag to look around · Tap a koi to startle it · Double-tap to get their attention</span><button type="button" data-turn="-1" aria-label="Look left">←</button><button type="button" data-turn="1" aria-label="Look right">→</button><button type="button" data-dive-motion>Pause</button></div>`;document.body.append(modal);
+    const modal=document.createElement('dialog');modal.className='pond-dive';modal.setAttribute('aria-labelledby','dive-title');modal.innerHTML=`<canvas aria-hidden="true"></canvas><div class="dive-header"><div><small>MOONLIT POND / UNDERWATER</small><h2 id="dive-title">Beneath the surface.</h2></div><button type="button" data-surface>Return to surface</button></div><div class="dive-tools"><span>Drag to look around · Tap a koi to startle it · Double-tap to get their attention</span><button type="button" data-turn="-1" aria-label="Look left">←</button><button type="button" data-turn="1" aria-label="Look right">→</button><button type="button" data-dive-motion>Pause</button><select data-pond-theme aria-label="Pond colour theme">${THEME_DATA.map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select></div>`;document.body.append(modal);
     const cv=modal.querySelector('canvas'),c=cv.getContext('2d',{alpha:false}),back=modal.querySelector('[data-surface]'),pauseBtn=modal.querySelector('[data-dive-motion]');
     let w=1,h=1,ratio=1,yaw=.24,pitch=.12,drag=null,clock=0,frame=0,previous=0,divePaused=false,active=false,focusBefore=null,bodyOverflow='';
     const points=[];const random=rng(92341);
@@ -572,26 +663,26 @@
     function fit(){w=Math.max(1,modal.clientWidth||innerWidth);h=Math.max(1,modal.clientHeight||innerHeight);ratio=Math.min(devicePixelRatio||1,1.7);cv.width=Math.round(w*ratio);cv.height=Math.round(h*ratio);c.setTransform(ratio,0,0,ratio,0,0);}
     const color=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
     const mix=(a,b,t)=>a.map((v,i)=>lerp(v,b[i],t));
-    const fog=[14,56,66];
-    const tint=(rgb,light,z)=>{const f=clamp((z-4)/23,0,.78);return `rgb(${mix(rgb.map(v=>v*light),fog,f).map(v=>Math.round(clamp(v,0,255))).join(',')})`;};
     function render3D(){
-      const bg=c.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#27616a');bg.addColorStop(.33,'#123d4a');bg.addColorStop(.78,'#0a2631');bg.addColorStop(1,'#071b25');c.fillStyle=bg;c.fillRect(0,0,w,h);
+      const palette=currentPalette(),fog=palette.fog;
+      const tint=(color,light,z)=>{const f=clamp((z-4)/23,0,.78);return rgb(mix(color.map(v=>v*light),fog,f).map(v=>clamp(v,0,255)));};
+      const bg=c.createLinearGradient(0,0,0,h);bg.addColorStop(0,rgb(palette.diveTop));bg.addColorStop(.33,rgb(palette.diveMid));bg.addColorStop(.78,rgb(palette.diveDeep));bg.addColorStop(1,rgb(palette.diveBottom));c.fillStyle=bg;c.fillRect(0,0,w,h);
       const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),distance=13.5, focal=Math.min(w*(w<650?1.22:.94),h*1.16);
       // Orbit camera looks inward toward the origin; positive depth is in front.
       function project(x,y,z){const xx=cy*x-sy*z, zz=sy*x+cy*z, yy=cp*y-sp*zz, depth=distance-(sp*y+cp*zz);if(depth<.45)return null;return {x:w*.5+xx*focal/depth,y:h*.50-yy*focal/depth,z:depth};}
       const faces=[];fishHits=[];let owner=null;
       function polygon(vertices,fill,light=1,alpha=1){const p=vertices.map(v=>project(...v));if(p.some(v=>!v))return;const depth=p.reduce((sum,v)=>sum+v.z,0)/p.length;faces.push({p,depth,fill:tint(fill,light,depth),alpha,owner});}
       // Soft moon shafts and a moving water ceiling, behind the mesh geometry.
-      c.save();c.globalCompositeOperation='screen';for(let i=0;i<5;i++){const x=w*(.1+i*.2)+Math.sin(clock*.16+i)*w*.045;const g=c.createLinearGradient(x-16,0,x+w*.24,0);g.addColorStop(0,'#a6d5c600');g.addColorStop(.12,'#a6d5c615');g.addColorStop(.5,'#7eb3ad0b');g.addColorStop(1,'#7eb3ad00');c.fillStyle=g;c.beginPath();c.moveTo(x-13,0);c.lineTo(x+19,0);c.lineTo(x+w*.24,h);c.lineTo(x+w*.06,h);c.closePath();c.fill();}c.restore();
-      for(let i=0;i<18;i++){const y=h*(.045+i*.012),x=w*(.5+.15*Math.sin(i*1.8));c.beginPath();c.moveTo(0,y);c.quadraticCurveTo(x,y+Math.sin(clock*.36+i)*6,w,y-3);c.strokeStyle=`rgba(179,224,217,${.025+.015*Math.sin(i)**2})`;c.lineWidth=.8;c.stroke();}
+      c.save();c.globalCompositeOperation='screen';for(let i=0;i<5;i++){const x=w*(.1+i*.2)+Math.sin(clock*.16+i)*w*.045;const g=c.createLinearGradient(x-16,0,x+w*.24,0);g.addColorStop(0,rgb(palette.ripple,0));g.addColorStop(.12,rgb(palette.ripple,.082));g.addColorStop(.5,rgb(palette.caustic,.043));g.addColorStop(1,rgb(palette.caustic,0));c.fillStyle=g;c.beginPath();c.moveTo(x-13,0);c.lineTo(x+19,0);c.lineTo(x+w*.24,h);c.lineTo(x+w*.06,h);c.closePath();c.fill();}c.restore();
+      for(let i=0;i<18;i++){const y=h*(.045+i*.012),x=w*(.5+.15*Math.sin(i*1.8));c.beginPath();c.moveTo(0,y);c.quadraticCurveTo(x,y+Math.sin(clock*.36+i)*6,w,y-3);c.strokeStyle=rgb(palette.ripple,.025+.015*Math.sin(i)**2);c.lineWidth=.8;c.stroke();}
       // Seabed tiles and swaying underwater reeds are spatial geometry as well.
-      for(let x=-12;x<12;x+=2)for(let z=-12;z<12;z+=2){const shade=.78+.014*Math.sin(x*.66+z*.5);polygon([[x,-2.65,z],[x+2,-2.65,z],[x+2,-2.65,z+2],[x,-2.65,z+2]],[27,61,61],shade);}
+      for(let x=-12;x<12;x+=2)for(let z=-12;z<12;z+=2){const shade=.78+.014*Math.sin(x*.66+z*.5);polygon([[x,-2.65,z],[x+2,-2.65,z],[x+2,-2.65,z+2],[x,-2.65,z+2]],palette.floor,shade);}
       for(const p of weeds){for(let j=0;j<3;j++){const a=p.phase+j*2.1,dx=Math.cos(a)*.23,dz=Math.sin(a)*.23,sway=Math.sin(clock*.45+a)*.18;polygon([[p.x-.055,-2.64,p.z],[p.x+.055,-2.64,p.z],[p.x+dx+sway,-2.64+p.h*(.7+j*.12),p.z+dz],[p.x+dx*.5,-2.64+p.h*.45,p.z+dz*.5]],[50,94,77],.74+j*.10,.9);}}
       // Rounded stones anchor the scene without a tiled or game-like floor.
       for(let i=0;i<9;i++){
         const a=i*2.39996,rr=3.3+(i%4)*1.65,x=Math.cos(a)*rr,z=Math.sin(a)*rr,s=.30+(i%3)*.17;
         const rv=(theta,phi)=>[x+s*Math.sin(theta)*Math.cos(phi),-2.63+s*.66*Math.cos(theta),z+s*.78*Math.sin(theta)*Math.sin(phi)];
-        for(let k=0;k<5;k++)for(let j=0;j<12;j++){const t=k*Math.PI/10,t2=(k+1)*Math.PI/10,q=j*TAU/12,q2=(j+1)*TAU/12;polygon([rv(t,q),rv(t2,q),rv(t2,q2),rv(t,q2)],[49,76,76],.66+.29*Math.cos((t+t2)/2)+.06*Math.sin(q+yaw));}
+        for(let k=0;k<5;k++)for(let j=0;j<12;j++){const t=k*Math.PI/10,t2=(k+1)*Math.PI/10,q=j*TAU/12,q2=(j+1)*TAU/12;polygon([rv(t,q),rv(t2,q),rv(t2,q2),rv(t,q2)],palette.rock,.66+.29*Math.cos((t+t2)/2)+.06*Math.sin(q+yaw));}
       }
       // Same six koi, using their surface positions and headings, as continuous
       // tapered 3D body meshes. Tail deflection increases smoothly toward rear.
@@ -649,14 +740,15 @@
       c.globalAlpha=1;const vignette=c.createRadialGradient(w*.5,h*.40,Math.min(w,h)*.2,w*.5,h*.5,Math.max(w,h)*.78);vignette.addColorStop(0,'#06182400');vignette.addColorStop(1,'#03101a99');c.fillStyle=vignette;c.fillRect(0,0,w,h);drawGoggles();
     }
     function animate(now){frame=0;if(!active||divePaused||document.hidden)return;const dt=previous?Math.min(.05,(now-previous)/1000):0;previous=now;clock+=dt;if(paused){time+=dt;updateFloating(dt);for(const f of fish)f.update(dt);}updateBubbles(dt);render3D();frame=requestAnimationFrame(animate);}
-    function sync(){if(divePaused||document.hidden)clearTap();if(frame)cancelAnimationFrame(frame);frame=0;previous=0;pauseBtn.textContent=divePaused?'Resume':'Pause';pauseBtn.setAttribute('aria-pressed',String(divePaused));if(active&&!document.hidden){render3D();if(!divePaused)frame=requestAnimationFrame(animate);}}
+    function sync(){if(divePaused)settleTheme();if(divePaused||document.hidden)clearTap();if(frame)cancelAnimationFrame(frame);frame=0;previous=0;pauseBtn.textContent=divePaused?'Resume':'Pause';pauseBtn.setAttribute('aria-pressed',String(divePaused));if(active&&!document.hidden){render3D();if(!divePaused)frame=requestAnimationFrame(animate);}}
     function open(){if(active||!c)return;focusBefore=document.activeElement;bodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';pointer.inside=false;active=true;divePaused=mq.matches||paused;modal.showModal();fit();bubbles=[];breathClock=.20;for(let i=0;i<12;i++)bubble(rand(-5,5),rand(-2,2),rand(-4,4),rand(.035,.085));back.focus();sync();}
-    function cleanup(){if(!active)return;clearTap();gazeStart=-Infinity;active=false;if(frame)cancelAnimationFrame(frame);frame=0;drag=null;document.body.style.overflow=bodyOverflow;focusBefore?.focus({preventScroll:true});}
+    function cleanup(){if(!active)return;clearTap();gazeStart=-Infinity;active=false;if(frame)cancelAnimationFrame(frame);frame=0;drag=null;document.body.style.overflow=bodyOverflow;if(paused)settleTheme();if(!document.hidden)render(0);focusBefore?.focus({preventScroll:true});}
+    const themeSelect=modal.querySelector('select[data-pond-theme]');themeSelect.value=themeId;themeSelect.addEventListener('change',()=>setPondTheme(themeSelect.value));
     stone.addEventListener('click',open);back.addEventListener('click',()=>modal.close());modal.addEventListener('close',cleanup);
     pauseBtn.addEventListener('click',()=>{divePaused=!divePaused;sync();});mq.addEventListener('change',e=>{if(active){divePaused=e.matches;sync();}});
     function turn(dx,dy=0){yaw+=dx;pitch=clamp(pitch+dy,-.42,.55);if(active)render3D();}
     modal.querySelectorAll('[data-turn]').forEach(b=>b.addEventListener('click',()=>turn(Number(b.dataset.turn)*.24)));
-    modal.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();turn(e.key==='ArrowLeft'?-.13:e.key==='ArrowRight'?.13:0,e.key==='ArrowUp'?.08:e.key==='ArrowDown'?-.08:0);}});
+    modal.addEventListener('keydown',e=>{if(e.target.closest('select'))return;if(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();turn(e.key==='ArrowLeft'?-.13:e.key==='ArrowRight'?.13:0,e.key==='ArrowUp'?.08:e.key==='ArrowDown'?-.08:0);}});
     function contains(p,x,y){let inside=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a.y>y)!==(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)inside=!inside;}return inside;}
     function pickFish(x,y){
       // Check actual projected polygons from closest to farthest, then allow a
@@ -698,16 +790,16 @@
     window.addEventListener('resize',()=>{if(active){fit();render3D();}});document.addEventListener('visibilitychange',sync);
     function visibility(){const hero=document.getElementById('home');stone.hidden=!!hero&&hero.getBoundingClientRect().bottom<innerHeight*.55;}
     window.addEventListener('scroll',visibility,{passive:true});visibility();
-    return {get active(){return active;},get frozen(){return active&&divePaused;},get gazing(){return active&&clock-gazeStart<gazeDuration;}};
+    return {get active(){return active;},get frozen(){return active&&divePaused;},get gazing(){return active&&clock-gazeStart<gazeDuration;},refreshTheme(){if(active&&!document.hidden)render3D();}};
   })();
   if(ctx){
-    resize();updateMotion();let resizeFrame=0;window.addEventListener('resize',()=>{if(resizeFrame)cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;resize();});},{passive:true});
+    mountThemeControl();resize();updateMotion();let resizeFrame=0;window.addEventListener('resize',()=>{if(resizeFrame)cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;resize();});},{passive:true});
     motionButton.addEventListener('click',()=>{paused=!paused;updateMotion();});mq.addEventListener('change',e=>{paused=e.matches;updateMotion();});
     document.addEventListener('visibilitychange',()=>{pointer.inside=false;pointer.age=Infinity;updateMotion();});
-    function input(e){if(paused||dive.active||e.target.closest('a,button,nav,input,textarea,select'))return;const moved=Math.hypot(e.clientX-pointer.lastX,e.clientY-pointer.lastY);pointer.x=e.clientX;pointer.y=e.clientY;pointer.age=0;pointer.inside=true;if((moved>12||e.type==='pointerdown')&&time-pointer.lastRipple>SETTINGS.rippleInterval){addRipple(pointer.x,pointer.y,.74);pointer.lastX=pointer.x;pointer.lastY=pointer.y;pointer.lastRipple=time;}}
+    function input(e){if(paused||dive.active)return;if(e.target.closest('.pond-control-group')){pointer.inside=false;return;}if(e.target.closest('a,button,nav,input,textarea,select'))return;const moved=Math.hypot(e.clientX-pointer.lastX,e.clientY-pointer.lastY);pointer.x=e.clientX;pointer.y=e.clientY;pointer.age=0;pointer.inside=true;if((moved>12||e.type==='pointerdown')&&time-pointer.lastRipple>SETTINGS.rippleInterval){addRipple(pointer.x,pointer.y,.74);pointer.lastX=pointer.x;pointer.lastY=pointer.y;pointer.lastRipple=time;}}
     // Use click (also emitted by a mobile tap) so scrolling does not trigger a plant.
     // Actual foreground links, buttons, text and content panels always take priority.
-    const protectedTarget=e=>e.target.closest('a,button,nav,input,textarea,select,label,.panel,.site-header,.site-footer,h1,h2,h3,p,.eyebrow,.hero-meta,.section-heading,.pond-note');
+    const protectedTarget=e=>e.target.closest('a,button,nav,input,textarea,select,label,.panel,.site-header,.site-footer,h1,h2,h3,p,.eyebrow,.hero-meta,.section-heading,.pond-note,.pond-control-group');
     window.addEventListener('click',e=>{
       if(paused||dive.active||document.hidden||e.button!==0||protectedTarget(e))return;
       if(window.getSelection()?.toString())return;
