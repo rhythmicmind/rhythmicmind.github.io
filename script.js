@@ -7,7 +7,7 @@
   const lerp = (a,b,t) => a+(b-a)*t;
   const rand = (a,b) => a+Math.random()*(b-a);
   const angleDiff = (a,b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
-  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, singleClickDelayMs: 440, waveStrength: .95, waveCount: 14, reflectionWobble: 1.0, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66, lotusBloomSeconds: 1.55, padWobbleSeconds: 1.45, gazeTurnSeconds: .38, gazeHoldSeconds: 1.2, gazeReleaseSeconds: .42, diveDoubleTapMs: 420, fireflyCount: 7, fireflyGlow: .72, fireflyBurstCount: 5 };
+  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, singleClickDelayMs: 440, waveStrength: .95, waveCount: 14, reflectionWobble: 1.0, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66, lotusBloomSeconds: 1.55, padWobbleSeconds: 1.45, gazeTurnSeconds: .38, gazeHoldSeconds: 1.2, gazeReleaseSeconds: .42, diveDoubleTapMs: 420, fireflyCount: 7, fireflyGlow: .83, fireflySize: 1.65, fireflyHitRadius: 27, fireflyTouchRadius: 35, fireflyBurstCount: 5 };
   const FISH_SPECS = [
     {size:.72,speed:43,depth:.08,base:'#d8a72d',light:'#fae08a',dark:'#8b6414',mark:'#fff2c1',pattern:0,guide:true},
     {size:.88,speed:42,depth:.23,base:'#ddd9c6',light:'#f5edda',dark:'#929e98',mark:'#aa654d',pattern:2},
@@ -656,15 +656,17 @@
     // Prefer the open right side of the landing page; occasionally visit the left lotus.
     const p=flowers[Math.random()<.84?Math.floor(rand(0,2)):2];
     const a=rand(0,TAU), phase=rand(0,TAU);
-    fireflies.push({plant:p.id,angle:a,phase,orbit:rand(1.3,2.5),rate:rand(.16,.31)*(Math.random()<.5?-1:1),age:initial?rand(1.5,4):0,life:rand(14,25),r:rand(1.3,2.1)});
+    fireflies.push({plant:p.id,angle:a,phase,orbit:rand(1.3,2.5),rate:rand(.12,.23)*(Math.random()<.5?-1:1),age:initial?rand(1.5,4):0,life:rand(14,25),r:rand(1.3,2.1)});
   }
   function flyPose(f){
     const p=plants.find(p=>p.id===f.plant), pos=plantPose(p), a=f.angle+f.age*f.rate;
     const r=p.r*f.orbit;
-    return {x:clamp(pos.x+Math.cos(a)*r+Math.sin(f.age*.61+f.phase)*12*scale,14,Math.max(14,W-14)),
-      y:clamp(pos.y+Math.sin(a)*r*.8+Math.cos(f.age*.47+f.phase)*9*scale,Math.min(94,H*.3),Math.max(Math.min(94,H*.3),H-20))};
+    // A little space from the viewport edges keeps the glow within reach.
+    const margin=Math.min(26,W*.15),top=Math.min(94,H*.3),bottom=Math.max(top,H-65);
+    return {x:clamp(pos.x+Math.cos(a)*r+Math.sin(f.age*.61+f.phase)*12*scale,margin,Math.max(margin,W-margin)),
+      y:clamp(pos.y+Math.sin(a)*r*.8+Math.cos(f.age*.47+f.phase)*9*scale,top,bottom)};
   }
-  function flyLight(f){return ease(f.age/1.3)*(1-ease((f.age-f.life+2.8)/2.8))*(.40+.60*Math.pow(.5+.5*Math.sin(f.age*1.45+f.phase),2));}
+  function flyLight(f){return ease(f.age/1.3)*(1-ease((f.age-f.life+2.8)/2.8))*(.56+.44*Math.pow(.5+.5*Math.sin(f.age*1.45+f.phase),2));}
   function updateFireflies(dt){
     flyClock-=dt;
     if(flyClock<=0){spawnFirefly();flyClock=rand(1.7,3.5);}
@@ -682,16 +684,26 @@
     ctx.fillStyle='#fff0b6';ellipse(ctx,x,y,r,r*.86);ctx.fill();ctx.restore();
   }
   function drawFireflies(){
-    for(const f of fireflies){const p=flyPose(f);lightDot(p.x,p.y,f.r*scale,flyLight(f));}
+    for(const f of fireflies){const p=flyPose(f);lightDot(p.x,p.y,Math.max(2.5,f.r*scale*SETTINGS.fireflySize),flyLight(f));}
     for(const p of fireflySparks){const a=(1-ease(p.age/p.life))*.8;lightDot(p.x,p.y,p.r*scale,a);}
   }
-  function fireflyAt(x,y){
-    let best=null, distance=13;
-    for(const f of fireflies){if(flyLight(f)<.18)continue;const p=flyPose(f),d=Math.hypot(x-p.x,y-p.y);if(d<distance){distance=d;best=f;}}
+  // A forgiving invisible hit area stays in CSS pixels, even on high-DPI
+  // displays and small phones. The bright centre is much smaller.
+  const coarsePointer=window.matchMedia('(pointer: coarse)');
+  function fireflyTargetRadius(){return W<620||coarsePointer.matches?SETTINGS.fireflyTouchRadius:SETTINGS.fireflyHitRadius;}
+  function fireflyAt(x,y,maxDistance=fireflyTargetRadius()){
+    let best=null,distance=maxDistance;
+    for(const f of fireflies){
+      if(flyLight(f)<.10)continue;
+      const p=flyPose(f),d=Math.hypot(x-p.x,y-p.y);
+      if(d<distance){distance=d;best=f;}
+    }
     return best;
   }
-  function burstFirefly(f){
-    const p=flyPose(f);fireflies=fireflies.filter(v=>v!==f);lastFlyTap={x:p.x,y:p.y,time};
+  function recentFireflyTap(x,y){return !!lastFlyTap&&time-lastFlyTap.time<.5&&Math.hypot(x-lastFlyTap.x,y-lastFlyTap.y)<44;}
+  function burstFirefly(f,x,y){
+    const p=flyPose(f);fireflies=fireflies.filter(v=>v!==f);
+    lastFlyTap={x:x??p.x,y:y??p.y,time};
     for(let i=0;i<SETTINGS.fireflyBurstCount;i++){const a=i*TAU/SETTINGS.fireflyBurstCount+rand(-.25,.25),v=rand(8,23)*scale;fireflySparks.push({x:p.x,y:p.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-3*scale,age:0,life:rand(1.7,3),r:rand(.85,1.5)});}
     if(fireflySparks.length>35)fireflySparks.splice(0,fireflySparks.length-35);
   }
@@ -879,7 +891,7 @@
     updateFloating(dt);for(const f of fish)f.update(dt);plantRippleClock-=dt;if(plantRippleClock<0){const flowers=plants.filter(p=>p.type==='flower'),p=flowers[Math.floor(Math.random()*flowers.length)];const pose=plantPose(p);addRipple(pose.x,pose.y,.38);plantRippleClock=rand(5,10);}
     if(!dive.active){updateFireflies(dt);render(dt);}raf=requestAnimationFrame(tick);
   }
-  function updateMotion(){motionButton.setAttribute('aria-pressed',String(paused));motionButton.setAttribute('aria-label',paused?'Resume pond animation':'Pause pond animation');motionLabel.textContent=paused?'Resume pond':'Pause pond';if(raf){cancelAnimationFrame(raf);raf=0;}last=0;if(!paused&&!document.hidden)raf=requestAnimationFrame(tick);else if(!document.hidden){if(!dive.active)settleTheme();render(0);}}
+  function updateMotion(){dive.syncEntry();motionButton.setAttribute('aria-pressed',String(paused));motionButton.setAttribute('aria-label',paused?'Resume pond animation':'Pause pond animation');motionLabel.textContent=paused?'Resume pond':'Pause pond';if(raf){cancelAnimationFrame(raf);raf=0;}last=0;if(!paused&&!document.hidden)raf=requestAnimationFrame(tick);else if(!document.hidden){if(!dive.active)settleTheme();render(0);}}
   // Theme controls are inserted in the existing motion-control area.
   // Their independent, opaque background retains contrast in every palette.
   let themeGroup,themePopup,themeButton;
@@ -891,6 +903,7 @@
       themePopup.querySelectorAll('button[data-pond-theme]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pondTheme===themeId)));
     }
     document.querySelectorAll('select[data-pond-theme]').forEach(select=>{select.value=themeId;});
+    dive.syncEntry();
   }
   function mountThemeControl(){
     const style=document.createElement('style');
@@ -929,19 +942,35 @@
   const dive = (()=>{
     const style=document.createElement('style');
     style.textContent=`
-      .pond-stone{position:fixed;z-index:4;right:clamp(16px,7vw,120px);bottom:27%;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 12px;border:0;background:none;color:#d9cdb2;letter-spacing:.10em;font:10px/1.3 system-ui,sans-serif;text-transform:uppercase;cursor:pointer;text-shadow:0 2px 6px #000;}
-      .pond-stone[hidden]{display:none!important}.pond-stone:hover .pond-pebble,.pond-stone:focus-visible .pond-pebble{box-shadow:0 0 0 2px #bba77d66,3px 7px 14px #0007;filter:brightness(1.18)}
-      .pond-pebble{display:block;width:56px;height:36px;border-radius:53% 47% 56% 44% / 55% 55% 45% 45%;background:radial-gradient(ellipse at 33% 20%,#8d9c91 0%,#5a7069 34%,#344e4b 64%,#1d3338 100%);border:1px solid #9aa99b38;box-shadow:3px 7px 14px #0007;transform:rotate(-12deg);}
+      /* Real translucent bubbles rising from below, instead of a pebble.
+         Keep the entire cluster and caption as one accessible dive button. */
+      .pond-dive-entry{position:fixed;z-index:4;right:clamp(16px,7vw,120px);bottom:27%;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:112px;min-height:64px;padding:8px 12px;border:0;border-radius:8px;background:none;color:#d9cdb2;letter-spacing:.10em;font:10px/1.3 system-ui,sans-serif;text-transform:uppercase;cursor:pointer;text-shadow:0 2px 6px #000;--bubble-edge:#c7e3dc9c;--bubble-glint:#eef6e9cc;--bubble-mid:#96bdbb32;--bubble-dark:#31575b44;--bubble-inner:#c7e3dc35}
+      .pond-dive-entry[hidden]{display:none!important}
+      .pond-dive-entry:focus-visible{outline:1px solid #e0c798;outline-offset:4px;background:#091c2455}
+      .pond-entry-label{transition:color .35s;white-space:nowrap}
+      .pond-dive-entry:hover .pond-entry-label,.pond-dive-entry:focus-visible .pond-entry-label{color:#fff3d9}
+      .pond-entry-bubbles{position:relative;display:block;width:80px;height:61px;filter:drop-shadow(0 2px 4px #03121b40);transition:filter .5s;pointer-events:none}
+      .pond-dive-entry:hover .pond-entry-bubbles,.pond-dive-entry:focus-visible .pond-entry-bubbles{filter:drop-shadow(0 0 7px #d2f3ec38) brightness(1.24)}
+      .pond-entry-bubble{position:absolute;display:block;width:var(--size);height:var(--size);left:var(--left);top:var(--top);border-radius:50%;box-sizing:border-box;border:1px solid var(--bubble-edge);background:radial-gradient(circle at 31% 25%,var(--bubble-glint) 0%,var(--bubble-mid) 12%,transparent 28%),radial-gradient(circle at 52% 45%,transparent 36%,var(--bubble-dark) 76%,var(--bubble-inner) 95%);box-shadow:inset 0 -1px 3px var(--bubble-inner),0 1px 3px #03141b22;transition:border-color .7s;pointer-events:none;animation:pond-entry-rise var(--duration) ease-in-out var(--delay) infinite}
+      .pond-entry-bubble::after{content:'';position:absolute;left:19%;top:14%;width:36%;height:23%;border-top:1px solid var(--bubble-glint);border-radius:50%;transform:rotate(-40deg);opacity:.85}
+      .pond-entry-bubble:nth-child(1){--size:29px;--left:23px;--top:29px;--duration:5.8s;--delay:-2.1s;animation-name:pond-entry-float}
+      .pond-entry-bubble:nth-child(2){--size:19px;--left:48px;--top:16px;--duration:5.9s;--delay:-1.6s}
+      .pond-entry-bubble:nth-child(3){--size:12px;--left:13px;--top:17px;--duration:6.4s;--delay:-3.9s}
+      .pond-entry-bubble:nth-child(4){--size:8px;--left:37px;--top:7px;--duration:6.8s;--delay:-4.5s}
+      .pond-entry-bubble:nth-child(5){--size:6px;--left:64px;--top:37px;--duration:7.1s;--delay:-2.3s}
+      @keyframes pond-entry-rise{0%{transform:translate(0,7px) scale(.84);opacity:0}18%{opacity:.82}62%{opacity:.90}92%{opacity:.08}100%{transform:translate(3px,-12px) scale(1.05);opacity:0}}
+      @keyframes pond-entry-float{0%,100%{transform:translate(-1px,2px) scale(.99);opacity:.84}50%{transform:translate(2px,-5px) scale(1.035);opacity:1}}
+      .pond-dive-entry[data-paused="true"] .pond-entry-bubble{animation-play-state:paused}
       .pond-dive{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#071b25;color:#f0eee5;overflow:hidden;font-family:system-ui,sans-serif;z-index:100;}
       .pond-dive::backdrop{background:#071b25}.pond-dive canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}.pond-dive canvas:active{cursor:grabbing}
       .dive-header{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:clamp(16px,4vw,48px);pointer-events:none;background:linear-gradient(#05141dbb,transparent);}
       .dive-header small{color:#d9c299;letter-spacing:.17em;font-size:10px}.dive-header h2{font:normal clamp(26px,4vw,48px)/1.1 Georgia,serif;margin:8px 0;color:#eee9da}.dive-header button,.dive-tools button{pointer-events:auto;padding:10px 14px;background:#102b36e8;border:1px solid #cdb78b66;border-radius:5px;color:#e8d9b8;font-size:12px;cursor:pointer;}
       .dive-tools{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));left:0;right:0;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;padding:12px 20px;pointer-events:none}.dive-tools span{color:#b5cbc9;font-size:11px;text-shadow:0 1px 5px #000}.dive-tools button:focus-visible,.dive-header button:focus-visible{outline:2px solid #e9c985;outline-offset:4px}
-      @media(max-width:600px){.pond-stone{right:12px;bottom:78px;padding:6px}.pond-pebble{width:40px;height:26px}.pond-stone{font-size:8px}.dive-tools span{width:100%;text-align:center}.dive-header button{padding:8px 10px}}
-      @media(prefers-reduced-motion:reduce){.pond-stone *{transition:none}}
+      @media(max-width:600px){.pond-dive-entry{right:12px;bottom:78px;padding:6px;font-size:9px;min-width:96px}.pond-entry-bubbles{transform:scale(.82);transform-origin:center bottom;height:55px}.dive-tools span{width:100%;text-align:center}.dive-header button{padding:8px 10px}}
+      @media(prefers-reduced-motion:reduce){.pond-dive-entry *{transition:none!important;animation:none!important;opacity:1}}
     `;document.head.append(style);
-    const stone=document.createElement('button');stone.className='pond-stone';stone.type='button';stone.setAttribute('aria-label','Dive beneath the pond');stone.innerHTML='<span class="pond-pebble" aria-hidden="true"></span><span>Below the surface</span>';document.body.append(stone);
-    const modal=document.createElement('dialog');modal.className='pond-dive';modal.setAttribute('aria-labelledby','dive-title');modal.innerHTML=`<canvas aria-hidden="true"></canvas><div class="dive-header"><div><small>MOONLIT POND / UNDERWATER</small><h2 id="dive-title">Beneath the surface.</h2></div><button type="button" data-surface>Return to surface</button></div><div class="dive-tools"><span>Drag to look around · Tap a koi to startle it · Double-tap to get their attention</span><button type="button" data-turn="-1" aria-label="Look left">←</button><button type="button" data-turn="1" aria-label="Look right">→</button><button type="button" data-dive-motion>Pause</button><select data-pond-theme aria-label="Pond colour theme">${THEME_DATA.map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select></div>`;document.body.append(modal);
+    const entry=document.createElement('button');entry.className='pond-dive-entry';entry.type='button';entry.setAttribute('aria-label','Dive beneath the pond');entry.setAttribute('aria-haspopup','dialog');entry.setAttribute('aria-controls','pond-dive-dialog');entry.innerHTML='<span class="pond-entry-bubbles" aria-hidden="true">'+Array.from({length:5},()=>'<span class="pond-entry-bubble"></span>').join('')+'</span><span class="pond-entry-label">Dive below</span>';document.body.append(entry);
+    const modal=document.createElement('dialog');modal.className='pond-dive';modal.id='pond-dive-dialog';modal.setAttribute('aria-labelledby','dive-title');modal.innerHTML=`<canvas aria-hidden="true"></canvas><div class="dive-header"><div><small>MOONLIT POND / UNDERWATER</small><h2 id="dive-title">Beneath the surface.</h2></div><button type="button" data-surface>Return to surface</button></div><div class="dive-tools"><span>Drag to look around · Tap a koi to startle it · Double-tap to get their attention</span><button type="button" data-turn="-1" aria-label="Look left">←</button><button type="button" data-turn="1" aria-label="Look right">→</button><button type="button" data-dive-motion>Pause</button><select data-pond-theme aria-label="Pond colour theme">${THEME_DATA.map(([id,name])=>`<option value="${id}">${name}</option>`).join('')}</select></div>`;document.body.append(modal);
     const cv=modal.querySelector('canvas'),c=cv.getContext('2d',{alpha:false}),back=modal.querySelector('[data-surface]'),pauseBtn=modal.querySelector('[data-dive-motion]');
     let w=1,h=1,ratio=1,yaw=.24,pitch=.12,drag=null,clock=0,frame=0,previous=0,divePaused=false,active=false,focusBefore=null,bodyOverflow='';
     const points=[];const random=rng(92341);
@@ -1098,10 +1127,10 @@
     }
     function animate(now){frame=0;if(!active||divePaused||document.hidden)return;const dt=previous?Math.min(.05,(now-previous)/1000):0;previous=now;clock+=dt;if(paused){time+=dt;updateFloating(dt);for(const f of fish)f.update(dt);}updateBubbles(dt);render3D();frame=requestAnimationFrame(animate);}
     function sync(){if(divePaused)settleTheme();if(divePaused||document.hidden)clearTap();if(frame)cancelAnimationFrame(frame);frame=0;previous=0;pauseBtn.textContent=divePaused?'Resume':'Pause';pauseBtn.setAttribute('aria-pressed',String(divePaused));if(active&&!document.hidden){render3D();if(!divePaused)frame=requestAnimationFrame(animate);}}
-    function open(){if(active||!c)return;focusBefore=document.activeElement;bodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';pointer.inside=false;active=true;divePaused=mq.matches||paused;modal.showModal();fit();bubbles=[];breathClock=.20;for(let i=0;i<12;i++)bubble(rand(-5,5),rand(-2,2),rand(-4,4),rand(.035,.085));back.focus();sync();}
-    function cleanup(){if(!active)return;clearTap();gazeStart=-Infinity;active=false;if(frame)cancelAnimationFrame(frame);frame=0;drag=null;document.body.style.overflow=bodyOverflow;if(paused)settleTheme();if(!document.hidden)render(0);focusBefore?.focus({preventScroll:true});}
+    function open(){if(active||!c)return;focusBefore=document.activeElement;bodyOverflow=document.body.style.overflow;document.body.style.overflow='hidden';pointer.inside=false;active=true;divePaused=mq.matches||paused;syncEntry();modal.showModal();fit();bubbles=[];breathClock=.20;for(let i=0;i<12;i++)bubble(rand(-5,5),rand(-2,2),rand(-4,4),rand(.035,.085));back.focus();sync();}
+    function cleanup(){if(!active)return;clearTap();gazeStart=-Infinity;active=false;syncEntry();if(frame)cancelAnimationFrame(frame);frame=0;drag=null;document.body.style.overflow=bodyOverflow;if(paused)settleTheme();if(!document.hidden)render(0);focusBefore?.focus({preventScroll:true});}
     const themeSelect=modal.querySelector('select[data-pond-theme]');themeSelect.value=themeId;themeSelect.addEventListener('change',()=>setPondTheme(themeSelect.value));
-    stone.addEventListener('click',open);back.addEventListener('click',()=>modal.close());modal.addEventListener('close',cleanup);
+    entry.addEventListener('click',open);back.addEventListener('click',()=>modal.close());modal.addEventListener('close',cleanup);
     pauseBtn.addEventListener('click',()=>{divePaused=!divePaused;sync();});mq.addEventListener('change',e=>{if(active){divePaused=e.matches;sync();}});
     function turn(dx,dy=0){yaw+=dx;pitch=clamp(pitch+dy,-.42,.55);if(active)render3D();}
     modal.querySelectorAll('[data-turn]').forEach(b=>b.addEventListener('click',()=>turn(Number(b.dataset.turn)*.24)));
@@ -1145,9 +1174,18 @@
     cv.addEventListener('pointerup',e=>{if(!drag||drag.id!==e.pointerId)return;const tapped=!drag.moved&&Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<=7;drag=null;if(tapped)handleTap(e);});
     for(const type of ['pointercancel','lostpointercapture'])cv.addEventListener(type,()=>{drag=null;});
     window.addEventListener('resize',()=>{if(active){fit();render3D();}});document.addEventListener('visibilitychange',sync);
-    function visibility(){const hero=document.getElementById('home');stone.hidden=!!hero&&hero.getBoundingClientRect().bottom<innerHeight*.55;}
+    function syncEntry(){
+      entry.dataset.paused=String(paused||document.hidden||active||entry.hidden||mq.matches);
+      const p=themeTo;
+      entry.style.setProperty('--bubble-edge',rgb(p.ripple,.68));
+      entry.style.setProperty('--bubble-glint',rgb(p.reflection,.90));
+      entry.style.setProperty('--bubble-mid',rgb(p.ripple,.21));
+      entry.style.setProperty('--bubble-dark',rgb(p.mid,.40));
+      entry.style.setProperty('--bubble-inner',rgb(p.reflection,.25));
+    }
+    function visibility(){const hero=document.getElementById('home');entry.hidden=!!hero&&hero.getBoundingClientRect().bottom<innerHeight*.55;syncEntry();}
     window.addEventListener('scroll',visibility,{passive:true});visibility();
-    return {get active(){return active;},get frozen(){return active&&divePaused;},get gazing(){return active&&clock-gazeStart<gazeDuration;},refreshTheme(){if(active&&!document.hidden)render3D();}};
+    return {get active(){return active;},get frozen(){return active&&divePaused;},get gazing(){return active&&clock-gazeStart<gazeDuration;},syncEntry,refreshTheme(){if(active&&!document.hidden)render3D();}};
   })();
   if(ctx){
     mountThemeControl();resize();updateMotion();let resizeFrame=0;window.addEventListener('resize',()=>{if(resizeFrame)cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;resize();});},{passive:true});
@@ -1188,17 +1226,22 @@
       if(paused||dive.active||document.hidden||e.button!==0||protectedTarget(e))return;
       if(window.getSelection()?.toString())return;
       if(e.detail>1)cancelClickRipples(e.clientX,e.clientY);
-      const fly=fireflyAt(e.clientX,e.clientY);
-      if(fly){burstFirefly(fly);return;}
-      const plant=plantAt(e.clientX,e.clientY);
-      if(plant){touchPlant(plant,e.clientX,e.clientY);return;}
-      if(e.target.closest('.hero-copy'))return;
-      const selected=[...fish].sort((a,b)=>a.depth-b.depth).find(f=>f.hitTest(e.clientX,e.clientY));
-      if(selected)selected.startRun(e.clientX,e.clientY);
-      else if(e.detail<=1||e.detail===undefined)queueClickRipple(e.clientX,e.clientY);
+      const x=e.clientX,y=e.clientY;
+      const directFly=fireflyAt(x,y,12),nearbyFly=directFly||fireflyAt(x,y);
+      // A direct firefly hit wins. The enlarged outer target never steals
+      // a click on an actual lotus, lily pad, or koi.
+      if(directFly){burstFirefly(directFly,x,y);return;}
+      const plant=plantAt(x,y);
+      if(plant){touchPlant(plant,x,y);return;}
+      const onHeroCopy=e.target.closest('.hero-copy');
+      const selected=onHeroCopy?null:[...fish].sort((a,b)=>a.depth-b.depth).find(f=>f.hitTest(x,y));
+      if(selected){selected.startRun(x,y);return;}
+      if(nearbyFly){burstFirefly(nearbyFly,x,y);return;}
+      if(onHeroCopy||recentFireflyTap(x,y))return;
+      if(e.detail<=1||e.detail===undefined)queueClickRipple(x,y);
     },{passive:true});
     // Double-click open water; double-tap support uses touch pointer events.
-    const openWater=e=>!paused&&!dive.active&&!document.hidden&&!protectedTarget(e)&&!e.target.closest('.hero-copy')&&!plantAt(e.clientX,e.clientY)&&!fireflyAt(e.clientX,e.clientY)&&!(lastFlyTap&&time-lastFlyTap.time<.5&&Math.hypot(e.clientX-lastFlyTap.x,e.clientY-lastFlyTap.y)<32)&&!fish.some(f=>f.hitTest(e.clientX,e.clientY))&&!window.getSelection()?.toString();
+    const openWater=e=>!paused&&!dive.active&&!document.hidden&&!protectedTarget(e)&&!e.target.closest('.hero-copy')&&!plantAt(e.clientX,e.clientY)&&!fireflyAt(e.clientX,e.clientY)&&!recentFireflyTap(e.clientX,e.clientY)&&!fish.some(f=>f.hitTest(e.clientX,e.clientY))&&!window.getSelection()?.toString();
     let lastTouch=null,touchStart=null,lastFeed=-10;
     function feedAt(e){cancelClickRipples(e.clientX,e.clientY);if(!openWater(e)||time-lastFeed<.30)return false;dropFood(e.clientX,e.clientY);lastFeed=time;recentFeed={x:e.clientX,y:e.clientY,at:performance.now()};return true;}
     window.addEventListener('dblclick',e=>{if(e.button===0)feedAt(e);},{passive:true});
