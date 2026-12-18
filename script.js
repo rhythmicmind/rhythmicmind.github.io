@@ -1100,6 +1100,7 @@
         // Articulated legs and the two loose fabric shorts legs share the same
         // hip, knee and stride. Even while swimming, the empty cuffs stay visible.
         const shorts=SWIM_SHORTS[f.i%SWIM_SHORTS.length];
+        const showShorts = g > .05;
         function tube(p,q,r1,r2,mat,shadeBase=.78,sides=12){
           const delta=q.map((v,i)=>v-p[i]),len=Math.hypot(...delta)||1;
           const n=delta.map(v=>v/len),ref=Math.abs(n[1])>.9?[1,0,0]:[0,1,0];
@@ -1125,7 +1126,8 @@
           }
           // Wide hems hang just under the body. When legs extend, the shorts
           // follow the upper thighs instead of sliding over the fish's skin.
-          const start=[hip[0],hip[1],hip[2]];
+          if (!showShorts) continue;
+           const start=[hip[0],hip[1],hip[2]];
           const cuff=[lerp(hip[0],knee[0],.64),lerp(hip[1],knee[1],.64)-.084*(1-g),lerp(hip[2],knee[2],.64)+side*.028*(1-g)];
           const trimStart=start.map((v,i)=>lerp(v,cuff[i],.80));
           tube(start,trimStart,.068,.069,shorts.base,.76,12);
@@ -1142,8 +1144,8 @@
         const rings=24,sides=20,mesh=[];
         for(let i=0;i<=rings;i++){
           const x=-.48+i*.96/rings,t=i/rings,r=Math.pow(Math.max(0,Math.sin(Math.PI*t)),.62)*(.65+.48*t);
-          const clothed=x>=-.321&&x<=.081;
-          const puff=clothed?1.10+.045*Math.sin(Math.PI*clamp((x+.32)/.40,0,1)):1;
+           const clothed=showShorts&&x>=-.321&&x<=.081;
+           const puff=clothed?1.10+.045*Math.sin(Math.PI*clamp((x+.32)/.40,0,1)):1;
           const row=[];
           for(let j=0;j<sides;j++){
             const q=j*TAU/sides,belly=clothed?1+.065*Math.max(0,-Math.cos(q)):1;
@@ -1155,7 +1157,7 @@
           const k=(j+1)%sides,x=-.48+(i+.5)*.96/rings,q=(j+.5)*TAU/sides;
           const shade=.64+.32*Math.max(0,Math.cos(q))+.08*Math.max(0,Math.sin(q+yaw));
           let fabric;
-          if(x>=-.32&&x<=.08){
+          if(showShorts&&x>=-.32&&x<=.08){
             // One pale waistband toward the head, a narrow darker rear seam,
             // and tiny folds along the sides of the shorts.
             if(x>.039)fabric=shorts.trim;
@@ -1172,7 +1174,7 @@
         }
         // Two ivory drawstring ends sit on the sides of the waistband, small
         // enough to retain the refined appearance of the underwater scene.
-        for(const side of [-1,1]){
+        if(showShorts) for(const side of [-1,1]){
           const z=side*.126;
           polygon([world(.058,-.012,z),world(.058,-.022,z),world(.021,-.058,z),world(.013,-.052,z)],shorts.trim,.91);
           polygon([world(.058,-.012,z),world(.067,-.020,z),world(.038,-.070,z),world(.030,-.066,z)],shorts.trim,.91);
