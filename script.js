@@ -7,7 +7,7 @@
   const lerp = (a,b,t) => a+(b-a)*t;
   const rand = (a,b) => a+Math.random()*(b-a);
   const angleDiff = (a,b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
-  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, rippleInterval: .14, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66, lotusBloomSeconds: 1.55, padWobbleSeconds: 1.45, gazeTurnSeconds: .38, gazeHoldSeconds: 1.2, gazeReleaseSeconds: .42, diveDoubleTapMs: 420, fireflyCount: 7, fireflyGlow: .72, fireflyBurstCount: 5 };
+  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, rippleInterval: .14, ambientRipples: 5, ambientRippleOpacity: .90, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66, lotusBloomSeconds: 1.55, padWobbleSeconds: 1.45, gazeTurnSeconds: .38, gazeHoldSeconds: 1.2, gazeReleaseSeconds: .42, diveDoubleTapMs: 420, fireflyCount: 7, fireflyGlow: .72, fireflyBurstCount: 5 };
   const FISH_SPECS = [
     {size:.72,speed:43,depth:.08,base:'#d8a72d',light:'#fae08a',dark:'#8b6414',mark:'#fff2c1',pattern:0,guide:true},
     {size:.88,speed:42,depth:.23,base:'#ddd9c6',light:'#f5edda',dark:'#929e98',mark:'#aa654d',pattern:2},
@@ -413,11 +413,84 @@
     else{p.wobbleAge=0;p.wobbleSign=x<plantPose(p).x?-1:1;}
     const pose=plantPose(p);addRipple(pose.x,pose.y,p.type==='flower'?.65:.45);
   }
-  // Ripple lifecycle: rings expand at constant speed and fade with a smooth envelope.
-  function addRipple(x,y,strength=1){if(ripples.length>=SETTINGS.maxRipples)ripples.shift();ripples.push({x,y,age:0,strength});}
+  // Surface ripples use separate pools for interactions and ambient water.
+  // A slow set of wind-driven disturbances never steals the interactive slots.
+  let ambientRipples=[], ambientRippleClock=0;
+  function makeRipple(x,y,strength,ambient=false){
+    return {x,y,age:0,strength,ambient,phase:rand(0,TAU),
+      speed:ambient?rand(17,25):rand(30,37),life:ambient?rand(5.6,7.2):3.3,
+      stretch:ambient?rand(.78,.94):.88};
+  }
+  function addRipple(x,y,strength=1){
+    if(ripples.length>=SETTINGS.maxRipples)ripples.shift();
+    ripples.push(makeRipple(x,y,strength));
+  }
+  function ambientLimit(){return Math.min(SETTINGS.ambientRipples,W<620?3:5);}
+  function addAmbientRipple(age=0){
+    if(ambientRipples.length>=ambientLimit())return;
+    let x=0,y=0;
+    // A slight rightward bias keeps some ripples visible beside the portfolio.
+    // Alternate zones according to the active population so no side is empty.
+    const right=ambientRipples.filter(r=>r.x>W*.52).length;
+    const preferRight=right<Math.ceil(ambientLimit()*.6);
+    for(let i=0;i<9;i++){
+      x=preferRight?rand(W*.54,W*.94):rand(W*.08,W*.52);y=rand(H*.11,H*.91);
+      if(!ambientRipples.some(r=>Math.hypot(x-r.x,y-r.y)<115*scale))break;
+    }
+    const r=makeRipple(x,y,rand(.65,.90)*SETTINGS.ambientRippleOpacity,true);
+    r.age=age;ambientRipples.push(r);
+  }
+  function resetAmbientRipples(){
+    ambientRipples=[];ambientRippleClock=.65;
+    // Stagger their ages so the water is already alive on first paint.
+    for(let i=0;i<ambientLimit();i++)addAmbientRipple(1+i*.77);
+  }
+  // A slightly asymmetric ring with a light-facing lip and a shallow dark
+  // trough. Very small wind distortions disappear as the ring expands.
+  function rippleOutline(r,radius,offset=0){
+    ctx.beginPath();
+    const segments=32,distortion=Math.min(1.8*scale,radius*.025);
+    for(let k=0;k<=segments;k++){
+      const a=k*TAU/segments;
+      const d=radius+distortion*(.65*Math.sin(a*3+r.phase+r.age*.65)+.35*Math.sin(a*5-r.phase));
+      const x=r.x+Math.cos(a)*d,y=r.y+Math.sin(a)*d*r.stretch+offset;
+      if(k===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    ctx.closePath();
+  }
+  function paintRipple(r,palette){
+    const count=3,spacing=r.ambient?.68:.28;
+    for(let j=0;j<count;j++){
+      const a=r.age-j*spacing;if(a<=0||a>=r.life)continue;
+      const t=a/r.life,fade=Math.pow(Math.sin(Math.PI*t),.9);
+      const radius=(5+r.speed*a*(1-.10*t))*scale;
+      const alpha=clamp((r.ambient?.31:.29)*fade*r.strength*(1-j*.22),0,.33);
+      if(alpha<.005)continue;
+      const stroke=ctx.createLinearGradient(r.x-radius*.7,r.y-radius,r.x+radius*.5,r.y+radius);
+      stroke.addColorStop(0,rgb(palette.ripple,alpha*.36));
+      stroke.addColorStop(.38,rgb(palette.ripple,alpha));
+      stroke.addColorStop(.76,rgb(palette.reflection,alpha*.66));
+      stroke.addColorStop(1,rgb(palette.reflection,alpha*.20));
+      rippleOutline(r,radius,1.0*scale);
+      ctx.strokeStyle=rgb(palette.base,alpha*.78);ctx.lineWidth=1.6*scale;ctx.stroke();
+      rippleOutline(r,radius);
+      ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(.75,1.35*scale*(1-.20*t));ctx.stroke();
+    }
+  }
   function drawRipples(dt){
     const palette=currentPalette();
-    for(let i=ripples.length-1;i>=0;i--){const r=ripples[i];r.age+=dt;if(r.age>2.8){ripples.splice(i,1);continue;}for(let j=0;j<2;j++){const a=r.age-j*.31;if(a<0)continue;const radius=(6+a*28)*scale,fade=Math.sin(Math.PI*clamp(a/2.8,0,1));ellipse(ctx,r.x,r.y,radius,radius*.84);ctx.lineWidth=.7;ctx.strokeStyle=rgb(palette.ripple,.12*fade*r.strength*(1-j*.4));ctx.stroke();}}
+    if(dt>0){
+      ambientRippleClock-=dt;
+      if(ambientRippleClock<=0){addAmbientRipple();ambientRippleClock=rand(1.3,2.0);}
+    }
+    for(const pool of [ambientRipples,ripples]){
+      for(let i=pool.length-1;i>=0;i--){
+        const r=pool[i];r.age+=dt;
+        const delay=r.ambient?.68:.28;
+        if(r.age>r.life+delay*2){pool.splice(i,1);continue;}
+        paintRipple(r,palette);
+      }
+    }
   }
   // Floating food and shed petals. Food temporarily takes priority over curiosity.
   let pellets=[], driftingPetals=[], petalClock=8, nextFoodId=0;
@@ -679,7 +752,7 @@
     for(const p of [...pellets,...driftingPetals]){p.x=p.x/oldW*W;p.y=p.y/oldH*H;}
     if(!fireflies.length&&oldW===1&&oldH===1)for(let i=0;i<4;i++)spawnFirefly(true);
     for(const p of fireflySparks){p.x=p.x/oldW*W;p.y=p.y/oldH*H;}
-    ripples=[];render(0);
+    ripples=[];resetAmbientRipples();render(0);
   }
   let plantRippleClock=4;
   function render(dt){water();drawThemeScenery('water');drawRipples(dt);for(const f of [...fish].sort((a,b)=>b.depth-a.depth))f.draw();drawPlants(dt);drawFloating();drawFireflies();drawThemeScenery('air');}
@@ -834,6 +907,15 @@
       // Soft moon shafts and a moving water ceiling, behind the mesh geometry.
       c.save();c.globalCompositeOperation='screen';for(let i=0;i<5;i++){const x=w*(.1+i*.2)+Math.sin(clock*.16+i)*w*.045;const g=c.createLinearGradient(x-16,0,x+w*.24,0);g.addColorStop(0,rgb(palette.ripple,0));g.addColorStop(.12,rgb(palette.ripple,.082));g.addColorStop(.5,rgb(palette.caustic,.043));g.addColorStop(1,rgb(palette.caustic,0));c.fillStyle=g;c.beginPath();c.moveTo(x-13,0);c.lineTo(x+19,0);c.lineTo(x+w*.24,h);c.lineTo(x+w*.06,h);c.closePath();c.fill();}c.restore();
       for(let i=0;i<18;i++){const y=h*(.045+i*.012),x=w*(.5+.15*Math.sin(i*1.8));c.beginPath();c.moveTo(0,y);c.quadraticCurveTo(x,y+Math.sin(clock*.36+i)*6,w,y-3);c.strokeStyle=rgb(palette.ripple,.025+.015*Math.sin(i)**2);c.lineWidth=.8;c.stroke();}
+      // Seen from below, surface rings are compressed, shimmering ellipses.
+      for(let i=0;i<4;i++){
+        const t=(clock*.11+i*.25)%1,x=w*(.17+i*.22+.04*Math.sin(i*2.4)),y=h*(.09+.027*Math.sin(i*1.7));
+        const radius=Math.min(w,h)*(.025+t*.12),fade=Math.sin(Math.PI*t);
+        for(let j=0;j<2;j++){
+          const rr=radius-j*Math.min(w,h)*.012;if(rr<=0)continue;
+          ellipse(c,x,y,rr,rr*.19);c.strokeStyle=rgb(palette.ripple,.16*fade*(1-j*.38));c.lineWidth=.85;c.stroke();
+        }
+      }
       // Seabed tiles and swaying underwater reeds are spatial geometry as well.
       for(let x=-12;x<12;x+=2)for(let z=-12;z<12;z+=2){const shade=.78+.014*Math.sin(x*.66+z*.5);polygon([[x,-2.65,z],[x+2,-2.65,z],[x+2,-2.65,z+2],[x,-2.65,z+2]],palette.floor,shade);}
       for(const p of weeds){for(let j=0;j<3;j++){const a=p.phase+j*2.1,dx=Math.cos(a)*.23,dz=Math.sin(a)*.23,sway=Math.sin(clock*.45+a)*.18;polygon([[p.x-.055,-2.64,p.z],[p.x+.055,-2.64,p.z],[p.x+dx+sway,-2.64+p.h*(.7+j*.12),p.z+dz],[p.x+dx*.5,-2.64+p.h*.45,p.z+dz*.5]],[50,94,77],.74+j*.10,.9);}}
