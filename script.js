@@ -7,7 +7,7 @@
   const lerp = (a,b,t) => a+(b-a)*t;
   const rand = (a,b) => a+Math.random()*(b-a);
   const angleDiff = (a,b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
-  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, singleClickDelayMs: 440, waveStrength: .95, waveCount: 14, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66, lotusBloomSeconds: 1.55, padWobbleSeconds: 1.45, gazeTurnSeconds: .38, gazeHoldSeconds: 1.2, gazeReleaseSeconds: .42, diveDoubleTapMs: 420, fireflyCount: 7, fireflyGlow: .72, fireflyBurstCount: 5 };
+  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, singleClickDelayMs: 440, waveStrength: .95, waveCount: 14, reflectionWobble: 1.0, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66, lotusBloomSeconds: 1.55, padWobbleSeconds: 1.45, gazeTurnSeconds: .38, gazeHoldSeconds: 1.2, gazeReleaseSeconds: .42, diveDoubleTapMs: 420, fireflyCount: 7, fireflyGlow: .72, fireflyBurstCount: 5 };
   const FISH_SPECS = [
     {size:.72,speed:43,depth:.08,base:'#d8a72d',light:'#fae08a',dark:'#8b6414',mark:'#fff2c1',pattern:0,guide:true},
     {size:.88,speed:42,depth:.23,base:'#ddd9c6',light:'#f5edda',dark:'#929e98',mark:'#aa654d',pattern:2},
@@ -124,12 +124,20 @@
       });
     }
   }
+  function waveOffset(w,x,phase){
+    const theta=TAU*x/w.wavelength+phase;
+    return w.amplitude*(Math.sin(theta)+.13*Math.sin(theta*1.73-phase*.30));
+  }
+  function waveCenter(w){
+    return [W*w.x+Math.sin(time*.105+w.phase)*17*scale,
+      H*w.y+Math.sin(time*.12+w.phase*.71)*12*scale];
+  }
   function wavePath(w,cx,cy,phase,offset){
     const steps=32;
     ctx.beginPath();
     for(let i=0;i<=steps;i++){
-      const u=i/steps,x=(u-.5)*w.length,theta=TAU*x/w.wavelength+phase;
-      const wave=w.amplitude*(Math.sin(theta)+.13*Math.sin(theta*1.73-phase*.30));
+      const u=i/steps,x=(u-.5)*w.length;
+      const wave=waveOffset(w,x,phase);
       // Open polyline: no closed path and no concentric circles.
       const xx=cx+x,yy=cy+x*w.tilt+wave+offset;
       if(i===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);
@@ -139,8 +147,7 @@
     const p=currentPalette();
     ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
     for(const w of waveField){
-      const cx=W*w.x+Math.sin(time*.105+w.phase)*17*scale;
-      const cy=H*w.y+Math.sin(time*.12+w.phase*.71)*12*scale;
+      const [cx,cy]=waveCenter(w);
       const breathe=.72+.28*Math.sin(time*.20+w.phase);
       const alpha=clamp(.23*w.strength*breathe*SETTINGS.waveStrength,0,.4);
       for(let j=0;j<w.crests;j++){
@@ -174,39 +181,39 @@
   function celestialPose(){return {x:W*(W<620?.77:.725),y:H*(W<620?.24:.29),r:clamp(Math.min(W,H)*.061,23,61)};}
   // A reflected celestial disk, gently fragmented by the water, with a soft
   // vertical light path below. The sun is low, fading into layers of haze.
-  function drawCelestial(sun,alpha){
+  function drawCelestial(sun,alpha,c=ctx){
     const {x,y,r}=celestialPose(),q=sun?r*1.24:r;
     const tint=sun?[229,159,78]:[218,228,221];
-    ctx.save();ctx.globalAlpha=alpha;
-    ctx.fillStyle=radial(ctx,x,y,q*3.8,[[0,rgb(tint,.17)],[.35,rgb(tint,.075)],[1,rgb(tint,0)]]);ctx.fillRect(x-q*3.8,y-q*3.8,q*7.6,q*7.6);
+    c.save();c.globalAlpha=alpha;
+    c.fillStyle=radial(c,x,y,q*3.8,[[0,rgb(tint,.17)],[.35,rgb(tint,.075)],[1,rgb(tint,0)]]);c.fillRect(x-q*3.8,y-q*3.8,q*7.6,q*7.6);
     // Thin light bands have changing widths and offsets, not flashing particles.
     for(let i=0;i<43;i++){
       const t=i/42,yy=y+q*.35+t*Math.min(H*.39,q*5.8),ww=(q*.20+q*t*.98)*(.45+.55*Math.sin(i*2.41)**2),xx=x+Math.sin(i*.88+time*.38)*q*(.06+t*.21);
       const fade=(1-t)**1.6*(.65+.35*Math.cos(i*.79+time*.28));
-      const g=ctx.createLinearGradient(xx-ww,yy,xx+ww,yy);g.addColorStop(0,rgb(tint,0));g.addColorStop(.5,rgb(tint,(sun?.26:.16)*fade));g.addColorStop(1,rgb(tint,0));ctx.strokeStyle=g;ctx.lineWidth=.8+1.6*(1-t);ctx.beginPath();ctx.moveTo(xx-ww,yy);ctx.quadraticCurveTo(xx,yy+Math.sin(i+time*.43)*1.5,xx+ww,yy);ctx.stroke();
+      const g=c.createLinearGradient(xx-ww,yy,xx+ww,yy);g.addColorStop(0,rgb(tint,0));g.addColorStop(.5,rgb(tint,(sun?.26:.16)*fade));g.addColorStop(1,rgb(tint,0));c.strokeStyle=g;c.lineWidth=.8+1.6*(1-t);c.beginPath();c.moveTo(xx-ww,yy);c.quadraticCurveTo(xx,yy+Math.sin(i+time*.43)*1.5,xx+ww,yy);c.stroke();
     }
-    ctx.save();
+    c.save();
     const ry=q*(sun?.90:.94);
-    ellipse(ctx,x,y,q,ry);ctx.clip();
-    const disk=ctx.createLinearGradient(x,y-ry,x,y+ry);
+    ellipse(c,x,y,q,ry);c.clip();
+    const disk=c.createLinearGradient(x,y-ry,x,y+ry);
     if(sun){disk.addColorStop(0,'#f9d493');disk.addColorStop(.48,'#d69a58');disk.addColorStop(.80,'#ac6645');disk.addColorStop(1,'#81503600');}
     else{disk.addColorStop(0,'#dce4db');disk.addColorStop(.5,'#bdc9c4');disk.addColorStop(1,'#8ca3a3');}
-    ctx.fillStyle=disk;ctx.fillRect(x-q,y-ry,q*2,ry*2);
+    c.fillStyle=disk;c.fillRect(x-q,y-ry,q*2,ry*2);
     if(!sun){
       // Soft grey lunar maria: irregular curved patches, not decorative outlines.
       const R=rng(9123);
-      for(let i=0;i<13;i++){const a=R()*TAU,d=Math.sqrt(R())*q*.81,xx=x+Math.cos(a)*d,yy=y+Math.sin(a)*d*.85,rr=q*(.06+R()*.23);ctx.fillStyle=radial(ctx,xx,yy,rr,[[0,'rgba(74,101,110,.19)'],[.62,'rgba(93,116,120,.12)'],[1,'rgba(93,116,120,0)']]);ctx.fillRect(xx-rr,yy-rr,rr*2,rr*2);}
+      for(let i=0;i<13;i++){const a=R()*TAU,d=Math.sqrt(R())*q*.81,xx=x+Math.cos(a)*d,yy=y+Math.sin(a)*d*.85,rr=q*(.06+R()*.23);c.fillStyle=radial(c,xx,yy,rr,[[0,'rgba(74,101,110,.19)'],[.62,'rgba(93,116,120,.12)'],[1,'rgba(93,116,120,0)']]);c.fillRect(xx-rr,yy-rr,rr*2,rr*2);}
     }
     for(let i=0;i<12;i++){
       const yy=y-ry+i*ry*.18+Math.sin(time*.40+i)*1.8;
-      ctx.fillStyle=sun?'rgba(99,56,43,.12)':'rgba(24,62,70,.095)';ctx.fillRect(x-q,yy,q*2,sun?1.2:.9);
+      c.fillStyle=sun?'rgba(99,56,43,.12)':'rgba(24,62,70,.095)';c.fillRect(x-q,yy,q*2,sun?1.2:.9);
     }
-    ctx.restore();
+    c.restore();
     if(sun){
       // Haze at the low horizon extends just beyond the reflected disk.
-      for(let i=0;i<3;i++){const yy=y+q*(.16+i*.17),ww=q*(2.2-i*.22);const g=ctx.createLinearGradient(x-ww,yy,x+ww,yy);g.addColorStop(0,'#ac785700');g.addColorStop(.5,'#b9865750');g.addColorStop(1,'#ac785700');ctx.fillStyle=g;ctx.fillRect(x-ww,yy,ww*2,1.7);}
+      for(let i=0;i<3;i++){const yy=y+q*(.16+i*.17),ww=q*(2.2-i*.22);const g=c.createLinearGradient(x-ww,yy,x+ww,yy);g.addColorStop(0,'#ac785700');g.addColorStop(.5,'#b9865750');g.addColorStop(1,'#ac785700');c.fillStyle=g;c.fillRect(x-ww,yy,ww*2,1.7);}
     }
-    ctx.restore();
+    c.restore();
   }
   function cherryFlower(c,x,y,r,rotation,tone){
     c.save();c.translate(x,y);c.rotate(rotation);
@@ -261,13 +268,105 @@
     c.globalAlpha=1;
     return {image:im,width:ww,height:hh};
   }
+  // Refraction uses the same positions, phases and crest heights as the drawn
+  // sine waves. It is localized around a passing crest or expanding click ring.
+  // Only reflected scenery is deformed; fish, foliage hit targets, and UI stay put.
+  const reflectionBuffers=new Map();
+  function sampleRefraction(x){
+    const crests=[];
+    for(const w of waveField){
+      const [cx,cy]=waveCenter(w),u=x-cx;
+      if(Math.abs(u)>w.length*.5)continue;
+      const taper=Math.cos(Math.PI*u/w.length)**2;
+      for(let j=0;j<w.crests;j++){
+        const phase=w.phase-time*w.speed+j*.43,theta=TAU*u/w.wavelength+phase;
+        const y=cy+j*w.spacing+u*w.tilt+waveOffset(w,u,phase);
+        crests.push({y,theta,weight:taper*w.strength*(1-j*.21)});
+      }
+    }
+    return {x,crests};
+  }
+  function reflectionShift(samples,y){
+    let dx=0,dy=0,totalWeight=0;
+    const S=Math.max(.6,scale);
+    // Fine background shimmer remains small when a crest isn't near the image.
+    for(const sample of samples){
+      const x=sample.x,weight=sample.weight;
+      let sx=.55*S*Math.sin(y/(19*S)+time*.64+x*.013);
+      let sy=.19*S*Math.sin(y/(30*S)-time*.42+x*.01);
+      for(const crest of sample.crests){
+        const d=(y-crest.y)/(11*S+1.5);
+        if(Math.abs(d)>3)continue;
+        const e=Math.exp(-.5*d*d)*crest.weight*SETTINGS.waveStrength;
+        sx+=S*2.4*e*(.76*Math.cos(crest.theta)+.24*Math.sin(d*1.65));
+        sy+=S*.60*e*Math.sin(d*1.5);
+      }
+      // A tap sends a ring across the image as well. Match its drawn radius
+      // and lifetime, then bend the image gently along the radial direction.
+      for(const r of ripples){
+        const rx=x-r.x,ry=(y-r.y)/r.stretch,dist=Math.hypot(rx,ry);
+        if(dist<.001)continue;
+        for(let j=0;j<3;j++){
+          const a=r.age-j*.28;if(a<=0||a>=r.life)continue;
+          const t=a/r.life,radius=(5+r.speed*a*(1-.10*t))*scale;
+          const d=(dist-radius)/(8*S+1);
+          if(Math.abs(d)>3)continue;
+          const e=Math.exp(-.5*d*d)*Math.sin(Math.PI*t)*r.strength*(1-j*.22);
+          const bend=Math.cos(d*1.4);
+          sx+=S*4.9*e*bend*(rx/dist);
+          sy+=S*.95*e*bend*(ry/dist);
+        }
+      }
+      dx+=sx*weight;dy+=sy*weight;totalWeight+=weight;
+    }
+    const amount=SETTINGS.reflectionWobble;
+    return {x:clamp(dx/Math.max(.001,totalWeight)*amount,-5.5*S,5.5*S),
+      y:clamp(dy/Math.max(.001,totalWeight)*amount,-1.35*S,1.35*S)};
+  }
+  // Remap narrow horizontal strips with shared vertical boundaries. Transparent
+  // edges are preserved, and no per-pixel reads, filters, or WebGL are required.
+  // Work is bounded on large screens and reduced on smaller screens.
+  function drawRefractedImage(image,rect,alpha,positions){
+    if(SETTINGS.reflectionWobble<=0){
+      ctx.save();ctx.globalAlpha=alpha;ctx.drawImage(image,rect.x,rect.y,rect.w,rect.h);ctx.restore();return;
+    }
+    const samples=positions.map(([x,weight])=>({...sampleRefraction(x),weight}));
+    const bands=Math.min(W<620?72:108,Math.max(1,Math.ceil(rect.h/5)));
+    const ih=image.height,iw=image.width;
+    ctx.save();ctx.globalAlpha=alpha;
+    let sy=0,top=rect.y,prev=reflectionShift(samples,top);
+    for(let i=1;i<=bands;i++){
+      const end=Math.round(i*ih/bands);if(end<=sy)continue;
+      const bottom=rect.y+rect.h*end/ih,shift=reflectionShift(samples,bottom);
+      const height=Math.max(.1,bottom+shift.y-(top+prev.y));
+      ctx.drawImage(image,0,sy,iw,end-sy,rect.x+(prev.x+shift.x)*.5,top+prev.y,rect.w,height);
+      sy=end;top=bottom;prev=shift;
+    }
+    ctx.restore();
+  }
+  function drawReflectedCelestial(sun,alpha){
+    const {x,y,r}=celestialPose(),q=sun?r*1.24:r;
+    const left=Math.max(0,Math.floor(x-q*3.8-6)),top=Math.max(0,Math.floor(y-q*3.8-6));
+    const right=Math.min(W,Math.ceil(x+q*3.8+6));
+    const bottom=Math.min(H,Math.ceil(Math.max(y+q*3.8,y+q*.35+Math.min(H*.39,q*5.8))+6));
+    const rect={x:left,y:top,w:Math.max(1,right-left),h:Math.max(1,bottom-top)};
+    const key=sun?'sun':'moon',dpi=Math.min(DPR,1.25);
+    if(!reflectionBuffers.has(key)){
+      const im=layer(Math.ceil(rect.w*dpi),Math.ceil(rect.h*dpi));
+      reflectionBuffers.set(key,im);
+    }
+    const im=reflectionBuffers.get(key),c=im.getContext('2d');
+    c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,im.width,im.height);
+    c.setTransform(im.width/rect.w,0,0,im.height/rect.h,-rect.x*im.width/rect.w,-rect.y*im.height/rect.h);
+    drawCelestial(sun,1,c);
+    drawRefractedImage(im,rect,alpha,[[x-q*.48,.25],[x,.50],[x+q*.48,.25]]);
+  }
   function drawTrees(blossom,alpha){
     const key=blossom?'sakura':'emerald';
     if(!sceneryCache.has(key))sceneryCache.set(key,buildTrees(blossom));
     const {image,width,height}=sceneryCache.get(key);
-    ctx.save();ctx.globalAlpha=alpha*.84;
-    ctx.drawImage(image,W-width,0,width,height);
-    ctx.restore();
+    drawRefractedImage(image,{x:W-width,y:0,w:width,h:height},alpha*.84,
+      [[W-width*.76,.28],[W-width*.43,.42],[W-width*.13,.30]]);
     // A few drifting cherry petals, independent of the lotus petal lifecycle.
     if(blossom){
       const s=sceneryScale();
@@ -306,8 +405,8 @@
   function drawThemeScenery(pass){
     const weights=sceneryWeights();
     if(pass==='water'){
-      if(weights.midnight>.002)drawCelestial(false,weights.midnight);
-      if(weights.golden>.002)drawCelestial(true,weights.golden);
+      if(weights.midnight>.002)drawReflectedCelestial(false,weights.midnight);
+      if(weights.golden>.002)drawReflectedCelestial(true,weights.golden);
       // The overhanging canopy appears in the water behind the interactive koi and flowers.
       if(weights.emerald>.002)drawTrees(false,weights.emerald);
       if(weights.sakura>.002)drawTrees(true,weights.sakura);
@@ -501,13 +600,15 @@
       ctx.strokeStyle=stroke;ctx.lineWidth=Math.max(.75,1.35*scale*(1-.20*t));ctx.stroke();
     }
   }
-  function drawRipples(dt){
-    const palette=currentPalette();
+  function updateRipples(dt){
     for(let i=ripples.length-1;i>=0;i--){
       const r=ripples[i];r.age+=dt;
-      if(r.age>r.life+.56){ripples.splice(i,1);continue;}
-      paintRipple(r,palette);
+      if(r.age>r.life+.56)ripples.splice(i,1);
     }
+  }
+  function drawRipples(){
+    const palette=currentPalette();
+    for(const r of ripples)paintRipple(r,palette);
   }
   // Floating food and shed petals. Food temporarily takes priority over curiosity.
   let pellets=[], driftingPetals=[], petalClock=8, nextFoodId=0;
@@ -763,7 +864,7 @@
   }
   function resize(){
     const oldW=W,oldH=H;W=Math.max(1,window.innerWidth);H=Math.max(1,window.innerHeight);DPR=Math.min(window.devicePixelRatio||1,SETTINGS.maxDPR);scale=clamp(Math.min(W,H)/770,.60,1.1);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);
-    sceneryCache.clear();
+    sceneryCache.clear();reflectionBuffers.clear();
     if(oldWater&&themeMix()<1){buildWater(themeFrom);oldWater=waterLayer;oldCaustics=causticsLayer;}else{oldWater=null;oldCaustics=null;}buildWater();buildPlants();if(!fish.length){fish=FISH_SPECS.slice(0,SETTINGS.fishCount).map((v,i)=>new Koi(v,i));}else{for(const f of fish){f.x=f.x/oldW*W;f.y=f.y/oldH*H;f.orbitRadius=(f.isGuide?SETTINGS.guideOrbitRadius:(64+f.i*11))*scale;}}
     for(const p of [...pellets,...driftingPetals]){p.x=p.x/oldW*W;p.y=p.y/oldH*H;}
     if(!fireflies.length&&oldW===1&&oldH===1)for(let i=0;i<4;i++)spawnFirefly(true);
@@ -771,7 +872,7 @@
     ripples=[];buildWaveField();render(0);
   }
   let plantRippleClock=4;
-  function render(dt){water();drawThemeScenery('water');drawWindWaves();drawRipples(dt);for(const f of [...fish].sort((a,b)=>b.depth-a.depth))f.draw();drawPlants(dt);drawFloating();drawFireflies();drawThemeScenery('air');}
+  function render(dt){updateRipples(dt);water();drawThemeScenery('water');drawWindWaves();drawRipples();for(const f of [...fish].sort((a,b)=>b.depth-a.depth))f.draw();drawPlants(dt);drawFloating();drawFireflies();drawThemeScenery('air');}
   function tick(now){
     raf=0;if(paused||document.hidden)return;const dt=last?Math.min((now-last)/1000,.05):0;last=now;time+=dt;pointer.age+=dt;
     if(dive.frozen){raf=requestAnimationFrame(tick);return;}
