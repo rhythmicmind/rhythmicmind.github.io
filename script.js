@@ -39,7 +39,7 @@
   const rgb=(v,a=1)=>`rgba(${v.map(n=>Math.round(n)).join(',')},${a})`;
   const palettes=Object.fromEntries(THEME_DATA.map(([id,name,colors])=>[id,Object.fromEntries(THEME_ROLES.map((role,i)=>[role,hexRGB(colors[i])]))]));
   const themeKey='rhythmicmind-pond-theme';
-  let themeId='midnight';
+  let themeId='ocean';
   try{const saved=localStorage.getItem(themeKey);if(Object.hasOwn(palettes,saved))themeId=saved;}catch(e){/* Private browsing can disable storage. */}
   let themeFrom=palettes[themeId],themeTo=themeFrom,themeStart=-Infinity,oldWater=null,oldCaustics=null;
   const themeDuration=950;
@@ -49,6 +49,7 @@
   function setPondTheme(id){
     if(!Object.hasOwn(palettes,id)||id===themeId)return;
     const start=currentPalette();
+    sceneryFrom=sceneryWeights();
     themeId=id;themeFrom=start;themeTo=palettes[id];
     try{localStorage.setItem(themeKey,id);}catch(e){}
     const instant=mq.matches||(dive.active?dive.frozen:paused);
@@ -105,6 +106,163 @@
       const x=W*(.52+((i*.173)% .48)),y=H*((i*.119+.18)%1)+Math.sin(time*.17+i)*5,len=18+(i%5)*11;
       ctx.beginPath();ctx.moveTo(x-len,y);ctx.quadraticCurveTo(x,y+Math.sin(time*.35+i)*2,x+len,y);
       ctx.strokeStyle=rgb(palette.reflection,.012+.018*(.5+.5*Math.sin(time*.5+i)));ctx.lineWidth=.8;ctx.stroke();
+    }
+  }
+  // Theme scenery. Only the decorative layer changes; all pond hit targets and
+  // creatures keep their original positions. Trees and blossoms are cached.
+  const sceneryIds=['midnight','emerald','sakura','golden','amethyst'];
+  let sceneryFrom={[themeId]:1};
+  const sceneryCache=new Map();
+  function sceneryWeights(){
+    const t=themeMix();
+    if(t>=1)return {[themeId]:1};
+    const weights={};
+    for(const id of sceneryIds)weights[id]=(sceneryFrom[id]||0)*(1-t)+(id===themeId?t:0);
+    return weights;
+  }
+  function sceneryScale(){return clamp(Math.min(W,H)/720,.65,1.25);}
+  function celestialPose(){return {x:W*(W<620?.77:.725),y:H*(W<620?.24:.29),r:clamp(Math.min(W,H)*.061,23,61)};}
+  // A reflected celestial disk, gently fragmented by the water, with a soft
+  // vertical light path below. The sun is low, fading into layers of haze.
+  function drawCelestial(sun,alpha){
+    const {x,y,r}=celestialPose(),q=sun?r*1.24:r;
+    const tint=sun?[229,159,78]:[218,228,221];
+    ctx.save();ctx.globalAlpha=alpha;
+    ctx.fillStyle=radial(ctx,x,y,q*3.8,[[0,rgb(tint,.17)],[.35,rgb(tint,.075)],[1,rgb(tint,0)]]);ctx.fillRect(x-q*3.8,y-q*3.8,q*7.6,q*7.6);
+    // Thin light bands have changing widths and offsets, not flashing particles.
+    for(let i=0;i<43;i++){
+      const t=i/42,yy=y+q*.35+t*Math.min(H*.39,q*5.8),ww=(q*.20+q*t*.98)*(.45+.55*Math.sin(i*2.41)**2),xx=x+Math.sin(i*.88+time*.38)*q*(.06+t*.21);
+      const fade=(1-t)**1.6*(.65+.35*Math.cos(i*.79+time*.28));
+      const g=ctx.createLinearGradient(xx-ww,yy,xx+ww,yy);g.addColorStop(0,rgb(tint,0));g.addColorStop(.5,rgb(tint,(sun?.26:.16)*fade));g.addColorStop(1,rgb(tint,0));ctx.strokeStyle=g;ctx.lineWidth=.8+1.6*(1-t);ctx.beginPath();ctx.moveTo(xx-ww,yy);ctx.quadraticCurveTo(xx,yy+Math.sin(i+time*.43)*1.5,xx+ww,yy);ctx.stroke();
+    }
+    ctx.save();
+    const ry=q*(sun?.90:.94);
+    ellipse(ctx,x,y,q,ry);ctx.clip();
+    const disk=ctx.createLinearGradient(x,y-ry,x,y+ry);
+    if(sun){disk.addColorStop(0,'#f9d493');disk.addColorStop(.48,'#d69a58');disk.addColorStop(.80,'#ac6645');disk.addColorStop(1,'#81503600');}
+    else{disk.addColorStop(0,'#dce4db');disk.addColorStop(.5,'#bdc9c4');disk.addColorStop(1,'#8ca3a3');}
+    ctx.fillStyle=disk;ctx.fillRect(x-q,y-ry,q*2,ry*2);
+    if(!sun){
+      // Soft grey lunar maria: irregular curved patches, not decorative outlines.
+      const R=rng(9123);
+      for(let i=0;i<13;i++){const a=R()*TAU,d=Math.sqrt(R())*q*.81,xx=x+Math.cos(a)*d,yy=y+Math.sin(a)*d*.85,rr=q*(.06+R()*.23);ctx.fillStyle=radial(ctx,xx,yy,rr,[[0,'rgba(74,101,110,.19)'],[.62,'rgba(93,116,120,.12)'],[1,'rgba(93,116,120,0)']]);ctx.fillRect(xx-rr,yy-rr,rr*2,rr*2);}
+    }
+    for(let i=0;i<12;i++){
+      const yy=y-ry+i*ry*.18+Math.sin(time*.40+i)*1.8;
+      ctx.fillStyle=sun?'rgba(99,56,43,.12)':'rgba(24,62,70,.095)';ctx.fillRect(x-q,yy,q*2,sun?1.2:.9);
+    }
+    ctx.restore();
+    if(sun){
+      // Haze at the low horizon extends just beyond the reflected disk.
+      for(let i=0;i<3;i++){const yy=y+q*(.16+i*.17),ww=q*(2.2-i*.22);const g=ctx.createLinearGradient(x-ww,yy,x+ww,yy);g.addColorStop(0,'#ac785700');g.addColorStop(.5,'#b9865750');g.addColorStop(1,'#ac785700');ctx.fillStyle=g;ctx.fillRect(x-ww,yy,ww*2,1.7);}
+    }
+    ctx.restore();
+  }
+  function cherryFlower(c,x,y,r,rotation,tone){
+    c.save();c.translate(x,y);c.rotate(rotation);
+    const colors=[['#925c70','#dc9dad','#f6c9ca'],['#986776','#e1adb8','#f4d6d2'],['#7d4d62','#bc8098','#e2b4c0']][tone];
+    for(let i=0;i<5;i++){
+      c.save();c.rotate(i*TAU/5);const grad=c.createLinearGradient(0,0,0,-r);grad.addColorStop(0,colors[0]);grad.addColorStop(.62,colors[1]);grad.addColorStop(1,colors[2]);
+      c.beginPath();c.moveTo(0,0);c.bezierCurveTo(-r*.54,-r*.26,-r*.52,-r*.85,-r*.15,-r);c.quadraticCurveTo(0,-r*.87,r*.15,-r);c.bezierCurveTo(r*.52,-r*.82,r*.54,-r*.26,0,0);c.fillStyle=grad;c.fill();c.restore();
+    }
+    c.fillStyle='#e2c297';ellipse(c,0,0,r*.14,r*.14);c.fill();
+    for(let i=0;i<5;i++){const a=i*TAU/5;c.strokeStyle='#eac6b4a0';c.lineWidth=.45;c.beginPath();c.moveTo(0,0);c.lineTo(Math.cos(a)*r*.33,Math.sin(a)*r*.33);c.stroke();}
+    c.restore();
+  }
+  // Branches rendered as tapering, irregular boughs with individual leaves or
+  // five-petalled flowers. The two silhouettes lean in from the far bank.
+  function buildTrees(blossom){
+    const s=sceneryScale(),ww=Math.ceil(Math.min(W*.39,370*s)),hh=Math.ceil(H),dpi=Math.min(DPR,1.5),im=layer(Math.ceil(ww*dpi),Math.ceil(hh*dpi)),c=im.getContext('2d');c.setTransform(dpi,0,0,dpi,0,0);
+    const R=rng(blossom?27193:13713),tips=[];
+    function branch(x,y,a,len,width,depth){
+      const bend=(R()-.5)*.48,ex=x+Math.cos(a+bend)*len,ey=y+Math.sin(a+bend)*len;
+      const mx=x+Math.cos(a)*len*.5,my=y+Math.sin(a)*len*.5,nx=-Math.sin(a)*width*.48,ny=Math.cos(a)*width*.48;
+      const g=c.createLinearGradient(x+nx,y+ny,x-nx,y-ny);g.addColorStop(0,blossom?'#634754':'#3e5949');g.addColorStop(.50,blossom?'#392a37':'#203b31');g.addColorStop(1,blossom?'#241e2c':'#132a25');
+      c.beginPath();c.moveTo(x+nx,y+ny);c.quadraticCurveTo(mx+nx*.60,my+ny*.60,ex,ey);c.quadraticCurveTo(mx-nx*.54,my-ny*.54,x-nx,y-ny);c.closePath();c.fillStyle=g;c.fill();
+      if(depth===0){tips.push({x:ex,y:ey,a});return;}
+      const split=.45+R()*.32;
+      branch(ex,ey,a+bend+(R()-.5)*.35,len*(.62+R()*.14),width*.55,depth-1);
+      const bx=lerp(x,ex,split),by=lerp(y,ey,split);
+      branch(bx,by,a+(R()<.5?-1:1)*(.50+R()*.53),len*(.60+R()*.19),width*.42,depth-1);
+      if(depth>1&&R()>.48)branch(ex,ey,a-(.45+R()*.55),len*.53,width*.38,depth-1);
+      if(depth<=2)tips.push({x:ex,y:ey,a});
+    }
+    const size=Math.min(ww*.68,140*s),span=W<620?1.03:1;
+    branch(ww+14*s,H*.35,-2.80,size*span,12*s,4);
+    branch(ww+9*s,H*.56,2.77,size*.88*span,10*s,4);
+    if(W>=700)branch(ww+3*s,H*.07,2.65,size*.72,8*s,3);
+    // Branches are visible underneath the foliage. Layering keeps the canopy airy.
+    for(const p of tips){
+      const count=blossom?5+Math.floor(R()*5):12+Math.floor(R()*8);
+      for(let j=0;j<count;j++){
+        const a=R()*TAU,d=Math.sqrt(R())*(blossom?20:25)*s,xx=p.x+Math.cos(a)*d,yy=p.y+Math.sin(a)*d*.82;
+        if(blossom){
+          c.globalAlpha=.44+R()*.45;cherryFlower(c,xx,yy,(3.5+R()*4.2)*s,R()*TAU,Math.floor(R()*3));
+        }else{
+          const l=(5+R()*9)*s,w=l*(.28+R()*.12),rot=p.a+(R()-.5)*2.5;
+          c.save();c.translate(xx,yy);c.rotate(rot);c.globalAlpha=.42+R()*.39;
+          const shades=['#1c4938','#2b6046','#3e7250','#64845e','#3a5842'];
+          c.fillStyle=shades[Math.floor(R()*shades.length)];c.beginPath();c.moveTo(-l*.58,0);c.quadraticCurveTo(-l*.10,-w,l*.58,0);c.quadraticCurveTo(0,w,-l*.58,0);c.fill();
+          if(j%4===0){c.strokeStyle='#a2b58a38';c.lineWidth=.55;c.beginPath();c.moveTo(-l*.5,0);c.lineTo(l*.42,0);c.stroke();}
+          c.restore();
+        }
+      }
+    }
+    c.globalAlpha=1;
+    return {image:im,width:ww,height:hh};
+  }
+  function drawTrees(blossom,alpha){
+    const key=blossom?'sakura':'emerald';
+    if(!sceneryCache.has(key))sceneryCache.set(key,buildTrees(blossom));
+    const {image,width,height}=sceneryCache.get(key);
+    ctx.save();ctx.globalAlpha=alpha*.84;
+    ctx.drawImage(image,W-width,0,width,height);
+    ctx.restore();
+    // A few drifting cherry petals, independent of the lotus petal lifecycle.
+    if(blossom){
+      const s=sceneryScale();
+      for(let i=0;i<7;i++){
+        const loop=(time*(.021+i*.0019)+i*.167)%1,fade=Math.sin(Math.PI*loop),x=W-(.03+loop*.31)*W+Math.sin(loop*TAU+i)*16*s,y=H*(.21+loop*.60)+Math.cos(i*2.7+loop*5)*18*s;
+        ctx.save();ctx.globalAlpha=alpha*.55*fade;ctx.translate(x,y);ctx.rotate(i*1.8+loop*TAU);ctx.scale(.7+.3*Math.sin(loop*11+i),1);
+        ctx.beginPath();ctx.moveTo(0,3*s);ctx.bezierCurveTo(-4*s,1*s,-5*s,-4*s,-1*s,-5*s);ctx.quadraticCurveTo(0,-4*s,1*s,-5*s);ctx.bezierCurveTo(5*s,-4*s,4*s,1*s,0,3*s);ctx.fillStyle='#e5b1bf';ctx.fill();ctx.restore();
+      }
+    }
+  }
+  // Three tiny winged spirits rather than oversized cartoon characters. Each
+  // glides on a different slow path; soft wingbeats and lilac dust at a distance.
+  function drawFairies(alpha){
+    const s=sceneryScale();
+    for(let i=0;i<3;i++){
+      const phase=i*2.42,timeShift=time*(.13+i*.024)+phase;
+      const x=W*(.74+.12*Math.sin(timeShift)+.045*Math.sin(timeShift*.61+i))+(i-1)*9*s;
+      const y=H*(.41+i*.13+.045*Math.sin(timeShift*.76+phase))+Math.sin(time*.55+phase)*5*s;
+      const r=(i===1?7.4:6.2)*s,flutter=.56+.44*Math.sin(time*7+i*2.7)**2;
+      ctx.save();ctx.globalAlpha=alpha*.82;
+      ctx.fillStyle=radial(ctx,x,y,r*3.3,[[0,'rgba(223,202,248,.16)'],[.45,'rgba(182,151,230,.07)'],[1,'rgba(182,151,230,0)']]);ctx.fillRect(x-r*3.3,y-r*3.3,r*6.6,r*6.6);
+      // A short trail of delicate fairy dust, fading continuously.
+      for(let j=1;j<=5;j++){const a=timeShift-j*.07,xx=W*(.74+.12*Math.sin(a)+.045*Math.sin(a*.61+i))+(i-1)*9*s,yy=H*(.41+i*.13+.045*Math.sin(a*.76+phase))+Math.sin(time*.55+phase-j*.19)*5*s;ctx.fillStyle=rgb([210,188,243],.32*(1-j/6));ellipse(ctx,xx,yy,Math.max(.6,1.3*s-j*.09),Math.max(.6,1.3*s-j*.09));ctx.fill();}
+      ctx.translate(x,y);ctx.rotate(.22*Math.cos(timeShift));
+      for(const side of [-1,1]){
+        ctx.save();ctx.scale(side*flutter,1);
+        const wing=ctx.createLinearGradient(0,0,r*2,-r*2);wing.addColorStop(0,'#e5ceefa0');wing.addColorStop(1,'#baa0e92b');ctx.fillStyle=wing;ctx.strokeStyle='#ecdaed66';ctx.lineWidth=.6*s;
+        ctx.beginPath();ctx.moveTo(0,-r*.12);ctx.bezierCurveTo(r*.55,-r*1.8,r*2.2,-r*1.55,r*1.66,-r*.66);ctx.quadraticCurveTo(r*1.26,r*.18,0,-r*.12);ctx.fill();ctx.stroke();
+        ctx.beginPath();ctx.moveTo(0,0);ctx.bezierCurveTo(r*.7,-r*.11,r*1.62,r*.48,r*1.22,r*1.03);ctx.quadraticCurveTo(r*.58,r*1.31,0,0);ctx.fill();ctx.stroke();ctx.restore();
+      }
+      // A slender luminous body, head and flowing taper (no face or large eyes).
+      ctx.fillStyle='#e7d4f3';ellipse(ctx,0,-r*.64,r*.22,r*.23);ctx.fill();
+      ctx.beginPath();ctx.moveTo(0,-r*.36);ctx.bezierCurveTo(-r*.35,0,-r*.18,r*.44,-r*.45,r*.93);ctx.quadraticCurveTo(0,r*.76,r*.42,r*.98);ctx.bezierCurveTo(r*.16,r*.42,r*.32,0,0,-r*.36);ctx.fillStyle='#e7d4f3ba';ctx.fill();ctx.restore();
+    }
+  }
+  function drawThemeScenery(pass){
+    const weights=sceneryWeights();
+    if(pass==='water'){
+      if(weights.midnight>.002)drawCelestial(false,weights.midnight);
+      if(weights.golden>.002)drawCelestial(true,weights.golden);
+      // The overhanging canopy appears in the water behind the interactive koi and flowers.
+      if(weights.emerald>.002)drawTrees(false,weights.emerald);
+      if(weights.sakura>.002)drawTrees(true,weights.sakura);
+    }else{
+      if(weights.amethyst>.002)drawFairies(weights.amethyst);
     }
   }
   // Organic placement anchored to screen edges. Shapes are drawn into small sprites.
@@ -516,6 +674,7 @@
   }
   function resize(){
     const oldW=W,oldH=H;W=Math.max(1,window.innerWidth);H=Math.max(1,window.innerHeight);DPR=Math.min(window.devicePixelRatio||1,SETTINGS.maxDPR);scale=clamp(Math.min(W,H)/770,.60,1.1);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);
+    sceneryCache.clear();
     if(oldWater&&themeMix()<1){buildWater(themeFrom);oldWater=waterLayer;oldCaustics=causticsLayer;}else{oldWater=null;oldCaustics=null;}buildWater();buildPlants();if(!fish.length){fish=FISH_SPECS.slice(0,SETTINGS.fishCount).map((v,i)=>new Koi(v,i));}else{for(const f of fish){f.x=f.x/oldW*W;f.y=f.y/oldH*H;f.orbitRadius=(f.isGuide?SETTINGS.guideOrbitRadius:(64+f.i*11))*scale;}}
     for(const p of [...pellets,...driftingPetals]){p.x=p.x/oldW*W;p.y=p.y/oldH*H;}
     if(!fireflies.length&&oldW===1&&oldH===1)for(let i=0;i<4;i++)spawnFirefly(true);
@@ -523,7 +682,7 @@
     ripples=[];render(0);
   }
   let plantRippleClock=4;
-  function render(dt){water();drawRipples(dt);for(const f of [...fish].sort((a,b)=>b.depth-a.depth))f.draw();drawPlants(dt);drawFloating();drawFireflies();}
+  function render(dt){water();drawThemeScenery('water');drawRipples(dt);for(const f of [...fish].sort((a,b)=>b.depth-a.depth))f.draw();drawPlants(dt);drawFloating();drawFireflies();drawThemeScenery('air');}
   function tick(now){
     raf=0;if(paused||document.hidden)return;const dt=last?Math.min((now-last)/1000,.05):0;last=now;time+=dt;pointer.age+=dt;
     if(dive.frozen){raf=requestAnimationFrame(tick);return;}
