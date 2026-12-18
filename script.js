@@ -7,7 +7,7 @@
   const lerp = (a,b,t) => a+(b-a)*t;
   const rand = (a,b) => a+Math.random()*(b-a);
   const angleDiff = (a,b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
-  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, rippleInterval: .14, ambientRipples: 5, ambientRippleOpacity: .90, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66, lotusBloomSeconds: 1.55, padWobbleSeconds: 1.45, gazeTurnSeconds: .38, gazeHoldSeconds: 1.2, gazeReleaseSeconds: .42, diveDoubleTapMs: 420, fireflyCount: 7, fireflyGlow: .72, fireflyBurstCount: 5 };
+  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, singleClickDelayMs: 440, waveStrength: .95, waveCount: 14, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66, lotusBloomSeconds: 1.55, padWobbleSeconds: 1.45, gazeTurnSeconds: .38, gazeHoldSeconds: 1.2, gazeReleaseSeconds: .42, diveDoubleTapMs: 420, fireflyCount: 7, fireflyGlow: .72, fireflyBurstCount: 5 };
   const FISH_SPECS = [
     {size:.72,speed:43,depth:.08,base:'#d8a72d',light:'#fae08a',dark:'#8b6414',mark:'#fff2c1',pattern:0,guide:true},
     {size:.88,speed:42,depth:.23,base:'#ddd9c6',light:'#f5edda',dark:'#929e98',mark:'#aa654d',pattern:2},
@@ -60,7 +60,7 @@
     syncThemeControls();
     if(dive.active)dive.refreshTheme();else render(0);
   }
-  const pointer = {x:0,y:0,lastX:0,lastY:0,age:Infinity,inside:false,lastRipple:-10};
+  const pointer = {x:0,y:0,age:Infinity,inside:false};
   const activePointer = () => pointer.inside && pointer.age < SETTINGS.idlePointerSeconds;
   function rng(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed/4294967296; }; }
   function layer(w,h) { const c=document.createElement('canvas'); c.width=w;c.height=h;return c; }
@@ -101,12 +101,62 @@
       ctx.globalAlpha=alpha;ctx.drawImage(causticsLayer,dx,dy);
     }
     ctx.globalAlpha=1;
-    // Sparse moving wavelets. No full-screen bloom or expensive frame filters.
-    for(let i=0;i<12;i++){
-      const x=W*(.52+((i*.173)% .48)),y=H*((i*.119+.18)%1)+Math.sin(time*.17+i)*5,len=18+(i%5)*11;
-      ctx.beginPath();ctx.moveTo(x-len,y);ctx.quadraticCurveTo(x,y+Math.sin(time*.35+i)*2,x+len,y);
-      ctx.strokeStyle=rgb(palette.reflection,.012+.018*(.5+.5*Math.sin(time*.5+i)));ctx.lineWidth=.8;ctx.stroke();
+  }
+  // Wind waves: overlapping, open sine-wave crests with slowly travelling
+  // phase, gentle secondary harmonics, and soft tapered highlights.
+  // Positions and properties are seeded once on resize, not per animation frame.
+  let waveField=[];
+  function buildWaveField(){
+    const R=rng(18391),mobile=W<620,n=Math.min(SETTINGS.waveCount,mobile?10:14);
+    waveField=[];
+    for(let i=0;i<n;i++){
+      const right=i%3!==0;
+      waveField.push({
+        x:right?.55+R()*.39:.07+R()*.39,
+        y:(i+.30+R()*.55)/Math.max(n,1),
+        length:clamp(W*(.23+R()*.18),mobile?85:145,mobile?190:480),
+        amplitude:(5.0+R()*5.8)*scale,
+        wavelength:(90+R()*112)*scale,
+        speed:.34+R()*.30,
+        phase:R()*TAU,tilt:(R()-.5)*.16,
+        spacing:(11+R()*7)*scale,
+        strength:.66+R()*.34,crests:2+(R()>.60?1:0)
+      });
     }
+  }
+  function wavePath(w,cx,cy,phase,offset){
+    const steps=32;
+    ctx.beginPath();
+    for(let i=0;i<=steps;i++){
+      const u=i/steps,x=(u-.5)*w.length,theta=TAU*x/w.wavelength+phase;
+      const wave=w.amplitude*(Math.sin(theta)+.13*Math.sin(theta*1.73-phase*.30));
+      // Open polyline: no closed path and no concentric circles.
+      const xx=cx+x,yy=cy+x*w.tilt+wave+offset;
+      if(i===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);
+    }
+  }
+  function drawWindWaves(){
+    const p=currentPalette();
+    ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+    for(const w of waveField){
+      const cx=W*w.x+Math.sin(time*.105+w.phase)*17*scale;
+      const cy=H*w.y+Math.sin(time*.12+w.phase*.71)*12*scale;
+      const breathe=.72+.28*Math.sin(time*.20+w.phase);
+      const alpha=clamp(.23*w.strength*breathe*SETTINGS.waveStrength,0,.4);
+      for(let j=0;j<w.crests;j++){
+        const y=cy+j*w.spacing,phase=w.phase-time*w.speed+j*.43,weight=1-j*.21;
+        const g=ctx.createLinearGradient(cx-w.length*.5,y,cx+w.length*.5,y);
+        g.addColorStop(0,rgb(p.reflection,0));
+        g.addColorStop(.18,rgb(p.ripple,alpha*.60*weight));
+        g.addColorStop(.45,rgb(p.ripple,alpha*weight));
+        g.addColorStop(.72,rgb(p.reflection,alpha*.72*weight));
+        g.addColorStop(1,rgb(p.reflection,0));
+        // A darker trough beside each crest suggests the changing surface normal.
+        wavePath(w,cx,y,phase,1.5*scale);ctx.strokeStyle=rgb(p.base,alpha*.55*weight);ctx.lineWidth=Math.max(.9,1.9*scale);ctx.stroke();
+        wavePath(w,cx,y,phase,0);ctx.strokeStyle=g;ctx.lineWidth=Math.max(.7,1.25*scale);ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
   // Theme scenery. Only the decorative layer changes; all pond hit targets and
   // creatures keep their original positions. Trees and blossoms are cached.
@@ -413,37 +463,11 @@
     else{p.wobbleAge=0;p.wobbleSign=x<plantPose(p).x?-1:1;}
     const pose=plantPose(p);addRipple(pose.x,pose.y,p.type==='flower'?.65:.45);
   }
-  // Surface ripples use separate pools for interactions and ambient water.
-  // A slow set of wind-driven disturbances never steals the interactive slots.
-  let ambientRipples=[], ambientRippleClock=0;
-  function makeRipple(x,y,strength,ambient=false){
-    return {x,y,age:0,strength,ambient,phase:rand(0,TAU),
-      speed:ambient?rand(17,25):rand(30,37),life:ambient?rand(5.6,7.2):3.3,
-      stretch:ambient?rand(.78,.94):.88};
-  }
+  // Circular disturbances are reserved for direct interactions, plus the
+  // existing gentle koi/lotus disturbances, rather than the ambient wind.
   function addRipple(x,y,strength=1){
     if(ripples.length>=SETTINGS.maxRipples)ripples.shift();
-    ripples.push(makeRipple(x,y,strength));
-  }
-  function ambientLimit(){return Math.min(SETTINGS.ambientRipples,W<620?3:5);}
-  function addAmbientRipple(age=0){
-    if(ambientRipples.length>=ambientLimit())return;
-    let x=0,y=0;
-    // A slight rightward bias keeps some ripples visible beside the portfolio.
-    // Alternate zones according to the active population so no side is empty.
-    const right=ambientRipples.filter(r=>r.x>W*.52).length;
-    const preferRight=right<Math.ceil(ambientLimit()*.6);
-    for(let i=0;i<9;i++){
-      x=preferRight?rand(W*.54,W*.94):rand(W*.08,W*.52);y=rand(H*.11,H*.91);
-      if(!ambientRipples.some(r=>Math.hypot(x-r.x,y-r.y)<115*scale))break;
-    }
-    const r=makeRipple(x,y,rand(.65,.90)*SETTINGS.ambientRippleOpacity,true);
-    r.age=age;ambientRipples.push(r);
-  }
-  function resetAmbientRipples(){
-    ambientRipples=[];ambientRippleClock=.65;
-    // Stagger their ages so the water is already alive on first paint.
-    for(let i=0;i<ambientLimit();i++)addAmbientRipple(1+i*.77);
+    ripples.push({x,y,age:0,strength,phase:rand(0,TAU),speed:rand(30,37),life:3.3,stretch:.88});
   }
   // A slightly asymmetric ring with a light-facing lip and a shallow dark
   // trough. Very small wind distortions disappear as the ring expands.
@@ -459,12 +483,12 @@
     ctx.closePath();
   }
   function paintRipple(r,palette){
-    const count=3,spacing=r.ambient?.68:.28;
+    const count=3,spacing=.28;
     for(let j=0;j<count;j++){
       const a=r.age-j*spacing;if(a<=0||a>=r.life)continue;
       const t=a/r.life,fade=Math.pow(Math.sin(Math.PI*t),.9);
       const radius=(5+r.speed*a*(1-.10*t))*scale;
-      const alpha=clamp((r.ambient?.31:.29)*fade*r.strength*(1-j*.22),0,.33);
+      const alpha=clamp((.29)*fade*r.strength*(1-j*.22),0,.33);
       if(alpha<.005)continue;
       const stroke=ctx.createLinearGradient(r.x-radius*.7,r.y-radius,r.x+radius*.5,r.y+radius);
       stroke.addColorStop(0,rgb(palette.ripple,alpha*.36));
@@ -479,17 +503,10 @@
   }
   function drawRipples(dt){
     const palette=currentPalette();
-    if(dt>0){
-      ambientRippleClock-=dt;
-      if(ambientRippleClock<=0){addAmbientRipple();ambientRippleClock=rand(1.3,2.0);}
-    }
-    for(const pool of [ambientRipples,ripples]){
-      for(let i=pool.length-1;i>=0;i--){
-        const r=pool[i];r.age+=dt;
-        const delay=r.ambient?.68:.28;
-        if(r.age>r.life+delay*2){pool.splice(i,1);continue;}
-        paintRipple(r,palette);
-      }
+    for(let i=ripples.length-1;i>=0;i--){
+      const r=ripples[i];r.age+=dt;
+      if(r.age>r.life+.56){ripples.splice(i,1);continue;}
+      paintRipple(r,palette);
     }
   }
   // Floating food and shed petals. Food temporarily takes priority over curiosity.
@@ -500,7 +517,6 @@
       const a=rand(0,TAU),r=rand(8,29)*scale;
       pellets.push({id:nextFoodId++,x:clamp(x+Math.cos(a)*r,14,W-14),y:clamp(y+Math.sin(a)*r,14,H-14),age:0,r:rand(1.8,3.1)*scale,phase:rand(0,TAU),owner:null});
     }
-    addRipple(x,y,1.05);
   }
   function foodFor(f){
     if((f.foodRest||0)>0)return null;
@@ -752,10 +768,10 @@
     for(const p of [...pellets,...driftingPetals]){p.x=p.x/oldW*W;p.y=p.y/oldH*H;}
     if(!fireflies.length&&oldW===1&&oldH===1)for(let i=0;i<4;i++)spawnFirefly(true);
     for(const p of fireflySparks){p.x=p.x/oldW*W;p.y=p.y/oldH*H;}
-    ripples=[];resetAmbientRipples();render(0);
+    ripples=[];buildWaveField();render(0);
   }
   let plantRippleClock=4;
-  function render(dt){water();drawThemeScenery('water');drawRipples(dt);for(const f of [...fish].sort((a,b)=>b.depth-a.depth))f.draw();drawPlants(dt);drawFloating();drawFireflies();drawThemeScenery('air');}
+  function render(dt){water();drawThemeScenery('water');drawWindWaves();drawRipples(dt);for(const f of [...fish].sort((a,b)=>b.depth-a.depth))f.draw();drawPlants(dt);drawFloating();drawFireflies();drawThemeScenery('air');}
   function tick(now){
     raf=0;if(paused||document.hidden)return;const dt=last?Math.min((now-last)/1000,.05):0;last=now;time+=dt;pointer.age+=dt;
     if(dive.frozen){raf=requestAnimationFrame(tick);return;}
@@ -906,15 +922,14 @@
       function polygon(vertices,fill,light=1,alpha=1){const p=vertices.map(v=>project(...v));if(p.some(v=>!v))return;const depth=p.reduce((sum,v)=>sum+v.z,0)/p.length;faces.push({p,depth,fill:tint(fill,light,depth),alpha,owner});}
       // Soft moon shafts and a moving water ceiling, behind the mesh geometry.
       c.save();c.globalCompositeOperation='screen';for(let i=0;i<5;i++){const x=w*(.1+i*.2)+Math.sin(clock*.16+i)*w*.045;const g=c.createLinearGradient(x-16,0,x+w*.24,0);g.addColorStop(0,rgb(palette.ripple,0));g.addColorStop(.12,rgb(palette.ripple,.082));g.addColorStop(.5,rgb(palette.caustic,.043));g.addColorStop(1,rgb(palette.caustic,0));c.fillStyle=g;c.beginPath();c.moveTo(x-13,0);c.lineTo(x+19,0);c.lineTo(x+w*.24,h);c.lineTo(x+w*.06,h);c.closePath();c.fill();}c.restore();
-      for(let i=0;i<18;i++){const y=h*(.045+i*.012),x=w*(.5+.15*Math.sin(i*1.8));c.beginPath();c.moveTo(0,y);c.quadraticCurveTo(x,y+Math.sin(clock*.36+i)*6,w,y-3);c.strokeStyle=rgb(palette.ripple,.025+.015*Math.sin(i)**2);c.lineWidth=.8;c.stroke();}
-      // Seen from below, surface rings are compressed, shimmering ellipses.
-      for(let i=0;i<4;i++){
-        const t=(clock*.11+i*.25)%1,x=w*(.17+i*.22+.04*Math.sin(i*2.4)),y=h*(.09+.027*Math.sin(i*1.7));
-        const radius=Math.min(w,h)*(.025+t*.12),fade=Math.sin(Math.PI*t);
-        for(let j=0;j<2;j++){
-          const rr=radius-j*Math.min(w,h)*.012;if(rr<=0)continue;
-          ellipse(c,x,y,rr,rr*.19);c.strokeStyle=rgb(palette.ripple,.16*fade*(1-j*.38));c.lineWidth=.85;c.stroke();
-        }
+      // The ceiling of the pond carries the same sinusoidal movement.
+      for(let i=0;i<13;i++){
+        const y=h*(.045+i*.016),phase=i*.43-clock*.48,len=w*(.52+.21*Math.sin(i*2.1)**2),cx=w*(.50+.12*Math.sin(i*1.7)),amp=2.5+1.1*Math.sin(i*.5);
+        const g=c.createLinearGradient(cx-len*.5,y,cx+len*.5,y);
+        g.addColorStop(0,rgb(palette.ripple,0));g.addColorStop(.45,rgb(palette.ripple,.13));g.addColorStop(1,rgb(palette.ripple,0));
+        c.beginPath();
+        for(let k=0;k<=28;k++){const u=k/28,x=cx+(u-.5)*len,yy=y+Math.sin(u*TAU*2.0+phase)*amp;if(k===0)c.moveTo(x,yy);else c.lineTo(x,yy);}
+        c.strokeStyle=g;c.lineWidth=.85;c.stroke();
       }
       // Seabed tiles and swaying underwater reeds are spatial geometry as well.
       for(let x=-12;x<12;x+=2)for(let z=-12;z<12;z+=2){const shade=.78+.014*Math.sin(x*.66+z*.5);polygon([[x,-2.65,z],[x+2,-2.65,z],[x+2,-2.65,z+2],[x,-2.65,z+2]],palette.floor,shade);}
@@ -1037,13 +1052,41 @@
     mountThemeControl();resize();updateMotion();let resizeFrame=0;window.addEventListener('resize',()=>{if(resizeFrame)cancelAnimationFrame(resizeFrame);resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;resize();});},{passive:true});
     motionButton.addEventListener('click',()=>{paused=!paused;updateMotion();});mq.addEventListener('change',e=>{paused=e.matches;updateMotion();});
     document.addEventListener('visibilitychange',()=>{pointer.inside=false;pointer.age=Infinity;updateMotion();});
-    function input(e){if(paused||dive.active)return;if(e.target.closest('.pond-control-group')){pointer.inside=false;return;}if(e.target.closest('a,button,nav,input,textarea,select'))return;const moved=Math.hypot(e.clientX-pointer.lastX,e.clientY-pointer.lastY);pointer.x=e.clientX;pointer.y=e.clientY;pointer.age=0;pointer.inside=true;if((moved>12||e.type==='pointerdown')&&time-pointer.lastRipple>SETTINGS.rippleInterval){addRipple(pointer.x,pointer.y,.74);pointer.lastX=pointer.x;pointer.lastY=pointer.y;pointer.lastRipple=time;}}
+    function input(e){
+      if(paused||dive.active)return;
+      if(e.target.closest('.pond-control-group')){pointer.inside=false;return;}
+      if(e.target.closest('a,button,nav,input,textarea,select'))return;
+      pointer.x=e.clientX;pointer.y=e.clientY;pointer.age=0;pointer.inside=true;
+    }
+    // Hold open-water clicks briefly to distinguish a single click from feeding.
+    // Neither pointer movement nor the double-click action produces a click ring.
+    const pendingRipples=new Set();
+    let recentFeed=null;
+    function cancelClickRipples(x,y){
+      for(const pending of pendingRipples){
+        if(x===undefined||Math.hypot(x-pending.x,y-pending.y)<44){
+          clearTimeout(pending.timer);pendingRipples.delete(pending);
+        }
+      }
+    }
+    function queueClickRipple(x,y){
+      if(recentFeed&&performance.now()-recentFeed.at<480&&Math.hypot(x-recentFeed.x,y-recentFeed.y)<44)return;
+      const pending={x,y,timer:0};
+      pending.timer=setTimeout(()=>{
+        pendingRipples.delete(pending);
+        if(!paused&&!dive.active&&!document.hidden)addRipple(x,y,1.0);
+      },SETTINGS.singleClickDelayMs);
+      pendingRipples.add(pending);
+    }
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelClickRipples();});
+    motionButton.addEventListener('click',()=>{if(paused)cancelClickRipples();});
     // Use click (also emitted by a mobile tap) so scrolling does not trigger a plant.
     // Actual foreground links, buttons, text and content panels always take priority.
     const protectedTarget=e=>e.target.closest('a,button,nav,input,textarea,select,label,.panel,.site-header,.site-footer,h1,h2,h3,p,.eyebrow,.hero-meta,.section-heading,.pond-note,.pond-control-group');
     window.addEventListener('click',e=>{
       if(paused||dive.active||document.hidden||e.button!==0||protectedTarget(e))return;
       if(window.getSelection()?.toString())return;
+      if(e.detail>1)cancelClickRipples(e.clientX,e.clientY);
       const fly=fireflyAt(e.clientX,e.clientY);
       if(fly){burstFirefly(fly);return;}
       const plant=plantAt(e.clientX,e.clientY);
@@ -1051,11 +1094,12 @@
       if(e.target.closest('.hero-copy'))return;
       const selected=[...fish].sort((a,b)=>a.depth-b.depth).find(f=>f.hitTest(e.clientX,e.clientY));
       if(selected)selected.startRun(e.clientX,e.clientY);
+      else if(e.detail<=1||e.detail===undefined)queueClickRipple(e.clientX,e.clientY);
     },{passive:true});
     // Double-click open water; double-tap support uses touch pointer events.
     const openWater=e=>!paused&&!dive.active&&!document.hidden&&!protectedTarget(e)&&!e.target.closest('.hero-copy')&&!plantAt(e.clientX,e.clientY)&&!fireflyAt(e.clientX,e.clientY)&&!(lastFlyTap&&time-lastFlyTap.time<.5&&Math.hypot(e.clientX-lastFlyTap.x,e.clientY-lastFlyTap.y)<32)&&!fish.some(f=>f.hitTest(e.clientX,e.clientY))&&!window.getSelection()?.toString();
     let lastTouch=null,touchStart=null,lastFeed=-10;
-    function feedAt(e){if(!openWater(e)||time-lastFeed<.30)return false;dropFood(e.clientX,e.clientY);lastFeed=time;return true;}
+    function feedAt(e){cancelClickRipples(e.clientX,e.clientY);if(!openWater(e)||time-lastFeed<.30)return false;dropFood(e.clientX,e.clientY);lastFeed=time;recentFeed={x:e.clientX,y:e.clientY,at:performance.now()};return true;}
     window.addEventListener('dblclick',e=>{if(e.button===0)feedAt(e);},{passive:true});
     window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')touchStart={id:e.pointerId,x:e.clientX,y:e.clientY,t:performance.now()};},{passive:true});
     window.addEventListener('pointerup',e=>{if(e.pointerType!=='touch'||!touchStart||touchStart.id!==e.pointerId)return;const start=touchStart;touchStart=null;const now=performance.now();if(now-start.t>400||Math.hypot(e.clientX-start.x,e.clientY-start.y)>14||!openWater(e)){lastTouch=null;return;}if(lastTouch&&now-lastTouch.t<380&&Math.hypot(e.clientX-lastTouch.x,e.clientY-lastTouch.y)<32){feedAt(e);lastTouch=null;}else lastTouch={x:e.clientX,y:e.clientY,t:now};},{passive:true});
