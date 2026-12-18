@@ -7,7 +7,7 @@
   const lerp = (a,b,t) => a+(b-a)*t;
   const rand = (a,b) => a+Math.random()*(b-a);
   const angleDiff = (a,b) => Math.atan2(Math.sin(b-a), Math.cos(b-a));
-  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, rippleInterval: .14, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66, lotusBloomSeconds: 1.55, padWobbleSeconds: 1.45, gazeTurnSeconds: .38, gazeHoldSeconds: 1.2, gazeReleaseSeconds: .42, diveDoubleTapMs: 420 };
+  const SETTINGS = { maxDPR: 2, idlePointerSeconds: 2.3, maxRipples: 24, rippleInterval: .14, fishCount: 6, runSeconds: 3.2, runSpeed: 225, guideOrbitRadius: 54, guideApproachSpeed: .84, guideOrbitSpeed: .66, lotusBloomSeconds: 1.55, padWobbleSeconds: 1.45, gazeTurnSeconds: .38, gazeHoldSeconds: 1.2, gazeReleaseSeconds: .42, diveDoubleTapMs: 420, fireflyCount: 7, fireflyGlow: .72, fireflyBurstCount: 5 };
   const FISH_SPECS = [
     {size:.72,speed:43,depth:.08,base:'#d8a72d',light:'#fae08a',dark:'#8b6414',mark:'#fff2c1',pattern:0,guide:true},
     {size:.88,speed:42,depth:.23,base:'#ddd9c6',light:'#f5edda',dark:'#929e98',mark:'#aa654d',pattern:2},
@@ -252,6 +252,54 @@
     for(const p of pellets){ctx.save();ctx.globalAlpha=ease(p.age/.25)*(1-ease((p.age-24)/4));const r=p.r;ellipse(ctx,p.x,p.y+1,r*1.4,r*.95);ctx.fillStyle='#091d20';ctx.fill();ctx.fillStyle=radial(ctx,p.x-r*.3,p.y-r*.4,r*1.5,[[0,'#e9c78b'],[.6,'#b08a50'],[1,'#72512f']]);ellipse(ctx,p.x,p.y,r,r*.78,p.phase);ctx.fill();ctx.restore();}
     for(const p of driftingPetals){ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.angle);ctx.globalAlpha=.83*ease(p.age/.8)*(1-ease((p.age-p.life+5)/5));ctx.fillStyle='rgba(0,12,16,.20)';ellipse(ctx,1,3,p.r*.52,p.r*.36);ctx.fill();lotusPetal(ctx,p.r,p.r*.44,lotusTones[p.color].outer,p.r*.10,-p.r*.48);ctx.restore();}
   }
+  // Surface fireflies: a small, independently drifting population, with
+  // staggered lifetimes and bounded, softly fading click bursts.
+  let fireflies=[], fireflySparks=[], flyClock=1.1, lastFlyTap=null;
+  function spawnFirefly(initial=false){
+    const flowers=plants.filter(p=>p.type==='flower');
+    if(!flowers.length||fireflies.length>=SETTINGS.fireflyCount)return;
+    // Prefer the open right side of the landing page; occasionally visit the left lotus.
+    const p=flowers[Math.random()<.84?Math.floor(rand(0,2)):2];
+    const a=rand(0,TAU), phase=rand(0,TAU);
+    fireflies.push({plant:p.id,angle:a,phase,orbit:rand(1.3,2.5),rate:rand(.16,.31)*(Math.random()<.5?-1:1),age:initial?rand(1.5,4):0,life:rand(14,25),r:rand(1.3,2.1)});
+  }
+  function flyPose(f){
+    const p=plants.find(p=>p.id===f.plant), pos=plantPose(p), a=f.angle+f.age*f.rate;
+    const r=p.r*f.orbit;
+    return {x:clamp(pos.x+Math.cos(a)*r+Math.sin(f.age*.61+f.phase)*12*scale,14,Math.max(14,W-14)),
+      y:clamp(pos.y+Math.sin(a)*r*.8+Math.cos(f.age*.47+f.phase)*9*scale,Math.min(94,H*.3),Math.max(Math.min(94,H*.3),H-20))};
+  }
+  function flyLight(f){return ease(f.age/1.3)*(1-ease((f.age-f.life+2.8)/2.8))*(.40+.60*Math.pow(.5+.5*Math.sin(f.age*1.45+f.phase),2));}
+  function updateFireflies(dt){
+    flyClock-=dt;
+    if(flyClock<=0){spawnFirefly();flyClock=rand(1.7,3.5);}
+    for(const f of fireflies)f.age+=dt;
+    fireflies=fireflies.filter(f=>f.age<f.life);
+    for(const p of fireflySparks){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=Math.exp(-dt*.55);p.vy*=Math.exp(-dt*.55);}
+    fireflySparks=fireflySparks.filter(p=>p.age<p.life);
+  }
+  function lightDot(x,y,r,alpha){
+    if(alpha<=0)return;
+    ctx.save();ctx.globalAlpha=alpha*SETTINGS.fireflyGlow;
+    const glow=r*5.6;
+    ctx.fillStyle=radial(ctx,x,y,glow,[[0,'rgba(255,226,147,.65)'],[.23,'rgba(240,196,89,.24)'],[1,'rgba(216,175,72,0)']]);
+    ellipse(ctx,x,y,glow,glow);ctx.fill();
+    ctx.fillStyle='#fff0b6';ellipse(ctx,x,y,r,r*.86);ctx.fill();ctx.restore();
+  }
+  function drawFireflies(){
+    for(const f of fireflies){const p=flyPose(f);lightDot(p.x,p.y,f.r*scale,flyLight(f));}
+    for(const p of fireflySparks){const a=(1-ease(p.age/p.life))*.8;lightDot(p.x,p.y,p.r*scale,a);}
+  }
+  function fireflyAt(x,y){
+    let best=null, distance=13;
+    for(const f of fireflies){if(flyLight(f)<.18)continue;const p=flyPose(f),d=Math.hypot(x-p.x,y-p.y);if(d<distance){distance=d;best=f;}}
+    return best;
+  }
+  function burstFirefly(f){
+    const p=flyPose(f);fireflies=fireflies.filter(v=>v!==f);lastFlyTap={x:p.x,y:p.y,time};
+    for(let i=0;i<SETTINGS.fireflyBurstCount;i++){const a=i*TAU/SETTINGS.fireflyBurstCount+rand(-.25,.25),v=rand(8,23)*scale;fireflySparks.push({x:p.x,y:p.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-3*scale,age:0,life:rand(1.7,3),r:rand(.85,1.5)});}
+    if(fireflySparks.length>35)fireflySparks.splice(0,fireflySparks.length-35);
+  }
   // Koi locomotion. The head is stable; rear-body deformation grows quadratically.
   class Koi {
     constructor(spec,i){
@@ -423,15 +471,17 @@
     const oldW=W,oldH=H;W=Math.max(1,window.innerWidth);H=Math.max(1,window.innerHeight);DPR=Math.min(window.devicePixelRatio||1,SETTINGS.maxDPR);scale=clamp(Math.min(W,H)/770,.60,1.1);canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);ctx.setTransform(DPR,0,0,DPR,0,0);
     buildWater();buildPlants();if(!fish.length){fish=FISH_SPECS.slice(0,SETTINGS.fishCount).map((v,i)=>new Koi(v,i));}else{for(const f of fish){f.x=f.x/oldW*W;f.y=f.y/oldH*H;f.orbitRadius=(f.isGuide?SETTINGS.guideOrbitRadius:(64+f.i*11))*scale;}}
     for(const p of [...pellets,...driftingPetals]){p.x=p.x/oldW*W;p.y=p.y/oldH*H;}
+    if(!fireflies.length&&oldW===1&&oldH===1)for(let i=0;i<4;i++)spawnFirefly(true);
+    for(const p of fireflySparks){p.x=p.x/oldW*W;p.y=p.y/oldH*H;}
     ripples=[];render(0);
   }
   let plantRippleClock=4;
-  function render(dt){water();drawRipples(dt);for(const f of [...fish].sort((a,b)=>b.depth-a.depth))f.draw();drawPlants(dt);drawFloating();}
+  function render(dt){water();drawRipples(dt);for(const f of [...fish].sort((a,b)=>b.depth-a.depth))f.draw();drawPlants(dt);drawFloating();drawFireflies();}
   function tick(now){
     raf=0;if(paused||document.hidden)return;const dt=last?Math.min((now-last)/1000,.05):0;last=now;time+=dt;pointer.age+=dt;
     if(dive.frozen){raf=requestAnimationFrame(tick);return;}
     updateFloating(dt);for(const f of fish)f.update(dt);plantRippleClock-=dt;if(plantRippleClock<0){const flowers=plants.filter(p=>p.type==='flower'),p=flowers[Math.floor(Math.random()*flowers.length)];const pose=plantPose(p);addRipple(pose.x,pose.y,.38);plantRippleClock=rand(5,10);}
-    if(!dive.active)render(dt);raf=requestAnimationFrame(tick);
+    if(!dive.active){updateFireflies(dt);render(dt);}raf=requestAnimationFrame(tick);
   }
   function updateMotion(){motionButton.setAttribute('aria-pressed',String(paused));motionButton.setAttribute('aria-label',paused?'Resume pond animation':'Pause pond animation');motionLabel.textContent=paused?'Resume pond':'Pause pond';if(raf){cancelAnimationFrame(raf);raf=0;}last=0;if(!paused&&!document.hidden)raf=requestAnimationFrame(tick);else if(!document.hidden)render(0);}
   // Underwater scene: real 3D coordinates, perspective camera and shaded body
@@ -661,6 +711,8 @@
     window.addEventListener('click',e=>{
       if(paused||dive.active||document.hidden||e.button!==0||protectedTarget(e))return;
       if(window.getSelection()?.toString())return;
+      const fly=fireflyAt(e.clientX,e.clientY);
+      if(fly){burstFirefly(fly);return;}
       const plant=plantAt(e.clientX,e.clientY);
       if(plant){touchPlant(plant,e.clientX,e.clientY);return;}
       if(e.target.closest('.hero-copy'))return;
@@ -668,7 +720,7 @@
       if(selected)selected.startRun(e.clientX,e.clientY);
     },{passive:true});
     // Double-click open water; double-tap support uses touch pointer events.
-    const openWater=e=>!paused&&!dive.active&&!document.hidden&&!protectedTarget(e)&&!e.target.closest('.hero-copy')&&!plantAt(e.clientX,e.clientY)&&!fish.some(f=>f.hitTest(e.clientX,e.clientY))&&!window.getSelection()?.toString();
+    const openWater=e=>!paused&&!dive.active&&!document.hidden&&!protectedTarget(e)&&!e.target.closest('.hero-copy')&&!plantAt(e.clientX,e.clientY)&&!fireflyAt(e.clientX,e.clientY)&&!(lastFlyTap&&time-lastFlyTap.time<.5&&Math.hypot(e.clientX-lastFlyTap.x,e.clientY-lastFlyTap.y)<32)&&!fish.some(f=>f.hitTest(e.clientX,e.clientY))&&!window.getSelection()?.toString();
     let lastTouch=null,touchStart=null,lastFeed=-10;
     function feedAt(e){if(!openWater(e)||time-lastFeed<.30)return false;dropFood(e.clientX,e.clientY);lastFeed=time;return true;}
     window.addEventListener('dblclick',e=>{if(e.button===0)feedAt(e);},{passive:true});
