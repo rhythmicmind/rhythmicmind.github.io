@@ -1041,6 +1041,16 @@
     function fit(){w=Math.max(1,modal.clientWidth||innerWidth);h=Math.max(1,modal.clientHeight||innerHeight);ratio=Math.min(devicePixelRatio||1,1.7);cv.width=Math.round(w*ratio);cv.height=Math.round(h*ratio);c.setTransform(ratio,0,0,ratio,0,0);}
     const color=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
     const mix=(a,b,t)=>a.map((v,i)=>lerp(v,b[i],t));
+    // Underwater-only swimwear, in koi order. Slightly brighter fabrics and
+    // ivory waistbands remain readable through the depth-dependent water tint.
+    const SWIM_SHORTS=[
+      {name:'yellow',base:'#f2c343',trim:'#fff0bb',seam:'#bf8b29'},
+      {name:'blue',base:'#4f9ee8',trim:'#dbeeff',seam:'#2966a9'},
+      {name:'coral pink',base:'#eb83a1',trim:'#ffe4e8',seam:'#b34c72'},
+      {name:'sea green',base:'#65c7a0',trim:'#dcf6e5',seam:'#31846b'},
+      {name:'lilac',base:'#ad92e2',trim:'#f2e5ff',seam:'#7458b5'},
+      {name:'orange',base:'#f29254',trim:'#ffe8c4',seam:'#bb582d'}
+    ].map(v=>({name:v.name,base:color(v.base),trim:color(v.trim),seam:color(v.seam)}));
     function render3D(){
       const palette=currentPalette(),fog=palette.fog;
       const tint=(color,light,z)=>{const f=clamp((z-4)/23,0,.78);return rgb(mix(color.map(v=>v*light),fog,f).map(v=>clamp(v,0,255)));};
@@ -1087,27 +1097,86 @@
         const base=color(spec.base),mark=color(spec.mark),light=color(spec.light),dark=color(spec.dark);
         const center=project(fx,fy,fz),head=project(...world(.44,0,0)),tail=project(...world(-.75,0,0));
         if(center&&head&&tail)fishHits.push({f,center,head,tail,r:clamp(focal*sz*.15/center.z+8,12,34)});
-        // Articulated 3D legs use the same stride and retraction as the surface koi.
-        // Each leg is two tapered cylindrical segments with a small flattened foot.
-        if(g>.005){
-          function limb(p,q,r1,r2){
-            const d=q.map((v,i)=>v-p[i]),len=Math.hypot(...d)||1;
-            const n=d.map(v=>v/len),ref=Math.abs(n[1])>.9?[1,0,0]:[0,1,0];
-            let u=[n[1]*ref[2]-n[2]*ref[1],n[2]*ref[0]-n[0]*ref[2],n[0]*ref[1]-n[1]*ref[0]];
-            const ul=Math.hypot(...u)||1;u=u.map(v=>v/ul);
-            const v=[n[1]*u[2]-n[2]*u[1],n[2]*u[0]-n[0]*u[2],n[0]*u[1]-n[1]*u[0]];
-            const ring=(p,r,t)=>p.map((val,i)=>val+r*(u[i]*Math.cos(t)+v[i]*Math.sin(t)));
-            for(let k=0;k<8;k++){const t=k*TAU/8,t2=(k+1)*TAU/8;polygon([world(...ring(p,r1,t)),world(...ring(q,r2,t)),world(...ring(q,r2,t2)),world(...ring(p,r1,t2))],mix(base,dark,.16),.78+.20*Math.max(0,Math.cos(t)));}
+        // Articulated legs and the two loose fabric shorts legs share the same
+        // hip, knee and stride. Even while swimming, the empty cuffs stay visible.
+        const shorts=SWIM_SHORTS[f.i%SWIM_SHORTS.length];
+        function tube(p,q,r1,r2,mat,shadeBase=.78,sides=12){
+          const delta=q.map((v,i)=>v-p[i]),len=Math.hypot(...delta)||1;
+          const n=delta.map(v=>v/len),ref=Math.abs(n[1])>.9?[1,0,0]:[0,1,0];
+          let u=[n[1]*ref[2]-n[2]*ref[1],n[2]*ref[0]-n[0]*ref[2],n[0]*ref[1]-n[1]*ref[0]];
+          const ul=Math.hypot(...u)||1;u=u.map(v=>v/ul);
+          const v=[n[1]*u[2]-n[2]*u[1],n[2]*u[0]-n[0]*u[2],n[0]*u[1]-n[1]*u[0]];
+          const ring=(p,r,t)=>p.map((val,i)=>val+r*(u[i]*Math.cos(t)+v[i]*Math.sin(t)));
+          for(let k=0;k<sides;k++){
+            const t=k*TAU/sides,t2=(k+1)*TAU/sides;
+            polygon([world(...ring(p,r1,t)),world(...ring(q,r2,t)),world(...ring(q,r2,t2)),world(...ring(p,r1,t2))],mat,shadeBase+.20*Math.max(0,Math.cos(t)));
           }
-          for(const side of [-1,1]){
-            const phase=(f.runPhase||0)+(side===1?Math.PI:0),swing=Math.sin(phase),lift=Math.max(0,Math.cos(phase));
-            const hip=[-.02,-.08,side*.065],knee=[-.04+.15*g*swing,-.08-.21*g,side*(.065+.045*g)],foot=[-.13+.28*g*swing,-.08-(.39-.10*lift)*g,side*(.065+.065*g)];
-            limb(hip,knee,.043*g,.032*g);limb(knee,foot,.032*g,.024*g);limb(foot,[foot[0]+.14*g,foot[1]-.012*g,foot[2]],.033*g,.023*g);
+          return ring;
+        }
+        const legColor=mix(base,dark,.16);
+        for(const side of [-1,1]){
+          const phase=(f.runPhase||0)+(side===1?Math.PI:0),swing=Math.sin(phase),lift=Math.max(0,Math.cos(phase));
+          const hip=[-.035,-.075,side*.068],knee=[-.04+.15*g*swing,-.08-.21*g,side*(.065+.045*g)],foot=[-.13+.28*g*swing,-.08-(.39-.10*lift)*g,side*(.065+.065*g)];
+          if(g>.005){
+            // Bare shins and feet keep the original running animation.
+            tube(hip,knee,.043*g,.032*g,legColor,.78,8);
+            tube(knee,foot,.032*g,.024*g,legColor,.78,8);
+            tube(foot,[foot[0]+.14*g,foot[1]-.012*g,foot[2]],.033*g,.023*g,legColor,.78,8);
+          }
+          // Wide hems hang just under the body. When legs extend, the shorts
+          // follow the upper thighs instead of sliding over the fish's skin.
+          const start=[hip[0],hip[1],hip[2]];
+          const cuff=[lerp(hip[0],knee[0],.64),lerp(hip[1],knee[1],.64)-.084*(1-g),lerp(hip[2],knee[2],.64)+side*.028*(1-g)];
+          const trimStart=start.map((v,i)=>lerp(v,cuff[i],.80));
+          tube(start,trimStart,.068,.069,shorts.base,.76,12);
+          const hemRing=tube(trimStart,cuff,.069,.071,shorts.trim,.83,12);
+          // An annular inner rim gives each cuff a real opening rather than a
+          // solid block, with a darker fabric lining while no legs are visible.
+          for(let k=0;k<12;k++){
+            const t=k*TAU/12,t2=(k+1)*TAU/12;
+            polygon([world(...hemRing(cuff,.071,t)),world(...hemRing(cuff,.052,t)),world(...hemRing(cuff,.052,t2)),world(...hemRing(cuff,.071,t2))],shorts.seam,.73);
           }
         }
+        // The shorts wrap a continuous section of the fish mesh, with a
+        // slightly fuller fabric silhouette, a contrasting waistband, and seams.
         const rings=24,sides=20,mesh=[];
-        for(let i=0;i<=rings;i++){const x=-.48+i*.96/rings,t=i/rings,r=Math.pow(Math.max(0,Math.sin(Math.PI*t)),.62)*(.65+.48*t);const row=[];for(let j=0;j<sides;j++){const q=j*TAU/sides;row.push(world(x,Math.cos(q)*r*.145,Math.sin(q)*r*.112));}mesh.push(row);}
-        for(let i=0;i<rings;i++)for(let j=0;j<sides;j++){const k=(j+1)%sides,x=-.48+(i+.5)*.96/rings,q=(j+.5)*TAU/sides;const shade=.64+.32*Math.max(0,Math.cos(q))+.08*Math.max(0,Math.sin(q+yaw));const patch=spec.guide?0:Math.sin(x*17+f.i*2+Math.sin(q*2)*1.7)+.38*Math.sin(q*3+x*8);const rgb=mix(mix(base,light,Math.max(0,Math.cos(q))*.32),mark,spec.guide?0:ease((patch-.48)/.46)*.82);polygon([mesh[i][j],mesh[i+1][j],mesh[i+1][k],mesh[i][k]],rgb,shade);}
+        for(let i=0;i<=rings;i++){
+          const x=-.48+i*.96/rings,t=i/rings,r=Math.pow(Math.max(0,Math.sin(Math.PI*t)),.62)*(.65+.48*t);
+          const clothed=x>=-.321&&x<=.081;
+          const puff=clothed?1.10+.045*Math.sin(Math.PI*clamp((x+.32)/.40,0,1)):1;
+          const row=[];
+          for(let j=0;j<sides;j++){
+            const q=j*TAU/sides,belly=clothed?1+.065*Math.max(0,-Math.cos(q)):1;
+            row.push(world(x,Math.cos(q)*r*.145*puff*belly,Math.sin(q)*r*.112*puff));
+          }
+          mesh.push(row);
+        }
+        for(let i=0;i<rings;i++)for(let j=0;j<sides;j++){
+          const k=(j+1)%sides,x=-.48+(i+.5)*.96/rings,q=(j+.5)*TAU/sides;
+          const shade=.64+.32*Math.max(0,Math.cos(q))+.08*Math.max(0,Math.sin(q+yaw));
+          let fabric;
+          if(x>=-.32&&x<=.08){
+            // One pale waistband toward the head, a narrow darker rear seam,
+            // and tiny folds along the sides of the shorts.
+            if(x>.039)fabric=shorts.trim;
+            else if(x<-.279)fabric=mix(shorts.base,shorts.seam,.55);
+            else{
+              const fold=.08+.09*(.5+.5*Math.cos(q*4+x*22));
+              fabric=mix(shorts.base,shorts.seam,fold);
+            }
+          }else{
+            const patch=spec.guide?0:Math.sin(x*17+f.i*2+Math.sin(q*2)*1.7)+.38*Math.sin(q*3+x*8);
+            fabric=mix(mix(base,light,Math.max(0,Math.cos(q))*.32),mark,spec.guide?0:ease((patch-.48)/.46)*.82);
+          }
+          polygon([mesh[i][j],mesh[i+1][j],mesh[i+1][k],mesh[i][k]],fabric,shade);
+        }
+        // Two ivory drawstring ends sit on the sides of the waistband, small
+        // enough to retain the refined appearance of the underwater scene.
+        for(const side of [-1,1]){
+          const z=side*.126;
+          polygon([world(.058,-.012,z),world(.058,-.022,z),world(.021,-.058,z),world(.013,-.052,z)],shorts.trim,.91);
+          polygon([world(.058,-.012,z),world(.067,-.020,z),world(.038,-.070,z),world(.030,-.066,z)],shorts.trim,.91);
+        }
         // Forked tail, dorsal fin and paired pectoral fins, oriented in 3D.
         polygon([world(-.42,0,0),world(-.77,.20,.025),world(-.65,0,0),world(-.77,-.20,-.025)],mix(base,light,.42),.82,.88);
         polygon([world(.12,.10,0),world(-.12,.24,0),world(-.31,.08,0)],mix(base,dark,.22),.94,.88);
