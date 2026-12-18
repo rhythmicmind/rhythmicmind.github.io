@@ -1,1 +1,1 @@
-# rhythmicmind.github.io
+rhythmicmind.github.io
