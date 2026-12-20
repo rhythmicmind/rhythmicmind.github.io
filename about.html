@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#081b24">
+  <meta name="description" content="The story of Sri Advaita Varakavi, from growing up across India to studying AI in Zanzibar. Personal experiences, music and writing.">
+  <title>About — Sri Advaita Varakavi</title>
+  <link rel="stylesheet" href="style.css">
+  <script data-goatcounter="https://rhythmicmind.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+  <style>
+    /* About-only styles. The homepage and its pond script are not changed. */
+    .about-page { background: radial-gradient(ellipse at 85% 1%, #203e48 0, #0c222d 35%, #071820 70%, #060f16 100%); }
+    .about-page .site-header { background: rgba(6,18,23,.92); }
+    .about-page nav a[aria-current="page"] { color:var(--gold); }
+    .about-page nav a[aria-current="page"]::after { content:""; position:absolute; bottom:-8px; left:0; right:0; height:1px; background:var(--gold); }
+    .about-page .section-shell { width:min(1160px,calc(100% - clamp(40px,10vw,144px))); }
+    .about-intro { padding: clamp(64px,8vw,110px) 0 46px; display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); align-items:end; gap:clamp(24px,6vw,84px); }
+    .about-intro h1 { font:normal clamp(49px,6.6vw,90px)/1.04 var(--serif); letter-spacing:-.05em; margin:0; }
+    .about-intro .eyebrow { margin-bottom:16px; }
+    .about-intro p { color:var(--muted); font-size:15px; line-height:1.85; max-width:570px; margin:0; }
+    .about-intro p+p { margin-top:13px; }
+    .about-page h2 { font:normal clamp(32px,4vw,52px)/1.15 var(--serif); letter-spacing:-.035em; margin:0 0 17px; }
+    .journey { margin-bottom:70px; }
+    .journey-layout { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr); overflow:hidden; background:rgba(8,23,28,.76); box-shadow:0 20px 65px #0002; border:1px solid var(--line); border-radius:9px; min-height:440px; }
+    .route-map { position:relative; min-width:0; min-height:440px; overflow:hidden; background:radial-gradient(ellipse at 75% 10%,#16383e,#0c262f 52%,#081c27); }
+    .route-map canvas { pointer-events:none; position:absolute; inset:0; width:100%; height:100%; }
+    .map-note { position:absolute; bottom:12px; left:15px; font-size:10px; letter-spacing:.04em; color:#acbcb7; margin:0; pointer-events:none; }
+    .pin { position:absolute; z-index:1; transform:translate(-50%,-50%); border:none; background:transparent; width:30px; height:30px; display:grid; place-items:center; padding:0; border-radius:50%; color:var(--ink); }
+    .pin .dot { display:block; width:9px; height:9px; border-radius:50%; background:#e0c89d; box-shadow:0 0 0 3px #0b242d,0 0 0 4px #d6bf9860; transition:box-shadow .2s,background .2s,scale .2s; }
+    .pin:hover .dot,.pin[aria-pressed="true"] .dot { scale:1.2; background:#fff3d2; box-shadow:0 0 0 3px #112d35,0 0 0 5px #d6bf98bd; }
+    .pin .map-label { position:absolute; white-space:nowrap; font-size:10px; font-weight:600; color:#e6e8df; text-shadow:0 1px 4px #071820,0 1px 8px #071820; left:24px; top:5px; pointer-events:none; }
+    .pin[data-city="mumbai"] .map-label,.pin[data-city="noida"] .map-label { left:auto; right:24px; }
+    .pin[data-city="hyderabad"] .map-label { top:-5px; }
+    .pin[data-city="bangalore"] .map-label { left:auto; right:24px; top:12px; }
+    .pin[data-city="chennai"] .map-label { top:19px; left:13px; }
+    .pin[data-city="varanasi"] .map-label { top:0; }
+    .chapter-panel { min-width:0; padding:clamp(22px,3vw,36px); border-left:1px solid var(--line); display:flex; flex-direction:column; }
+    .chapter-selector { display:flex; flex-wrap:wrap; gap:7px; padding-bottom:20px; border-bottom:1px solid var(--line); }
+    .chapter-selector button { background:transparent; border:1px solid var(--line); border-radius:4px; color:var(--muted); padding:6px 10px; font-size:12px; transition:background .2s,border-color .2s; }
+    .chapter-selector button:hover,.chapter-selector button[aria-pressed="true"] { color:var(--gold); border-color:#dcc39a99; background:#1c3439; }
+    .chapter { padding:24px 0 12px; }
+    .chapter .chapter-period { display:block; color:var(--gold); font-size:10px; letter-spacing:.11em; text-transform:uppercase; }
+    .chapter h3 { font:normal clamp(31px,4vw,47px)/1.15 var(--serif); margin:7px 0 15px; letter-spacing:-.035em; }
+    .chapter p { color:var(--muted); margin:0 0 13px; font-size:14px; line-height:1.75; }
+    .chapter p:last-child { margin-bottom:0; }
+    .chapter-nav { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:auto; padding-top:19px; border-top:1px solid var(--line); }
+    .chapter-nav button { border:0; padding:6px 0; background:none; font-size:12px; color:var(--gold); font-weight:600; }
+    .chapter-nav button:disabled { opacity:.35; }
+    .chapter-counter { font-size:11px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    .story-section { padding:48px 0; border-top:1px solid var(--line); display:grid; grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr); gap:clamp(25px,7vw,90px); }
+    .story-copy { max-width:720px; color:var(--muted); font-size:15px; line-height:1.9; }
+    .story-copy p { margin:0 0 17px; }
+    .story-copy p:last-child { margin-bottom:0; }
+    .story-copy h3 { font:normal 28px/1.25 var(--serif); letter-spacing:-.02em; color:var(--ink); margin:28px 0 11px; }
+    .story-copy h3:first-child { margin-top:0; }
+    .story-copy .text-link { margin-top:12px; }
+    .music-list { display:flex; flex-wrap:wrap; gap:8px; margin:21px 0 0; }
+    .music-list span { border:1px solid var(--line); border-radius:4px; padding:7px 12px; color:var(--gold); font-size:12px; }
+    .writing-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; margin-top:22px; }
+    .writing-grid .panel { padding:24px; box-shadow:none; background:rgba(12,30,35,.75); }
+    .writing-grid h3 { margin:0 0 10px; font-size:23px; }
+    .writing-grid p { font-size:13px; line-height:1.75; }
+    .writing-note { margin-top:16px; font-size:13px; color:var(--muted); }
+    .about-bottom { padding:30px 0 64px; display:flex; justify-content:space-between; align-items:center; gap:15px; flex-wrap:wrap; }
+    .about-page .site-footer { padding-bottom:24px; }
+    @media(max-width:900px) {
+      .about-intro { grid-template-columns:1fr; gap:22px; }
+      .journey-layout { grid-template-columns:1fr; }
+      .route-map { min-height:0; aspect-ratio:1.45; }
+      .chapter-panel { border-left:0; border-top:1px solid var(--line); min-height:370px; }
+      .story-section { grid-template-columns:1fr; gap:10px; }
+      .about-page nav a[aria-current="page"]::after { display:none; }
+    }
+    @media(max-width:600px) {
+      .about-page .section-shell { width:calc(100% - 36px); }
+      .about-intro { padding:54px 0 32px; }
+      .about-intro h1 { font-size:48px; }
+      .about-intro p,.story-copy { font-size:14px; }
+      .journey { margin-bottom:40px; }
+      .route-map { aspect-ratio:1.05; }
+      .pin .map-label { display:none; }
+      .pin { width:24px; height:24px; }
+      .pin[aria-pressed="true"] .map-label { display:block; font-size:9px; }
+      .chapter-panel { min-height:0; padding:20px; }
+      .chapter-selector button { font-size:11px; padding:6px 8px; }
+      .chapter-nav { margin-top:13px; }
+      .story-section { padding:33px 0; }
+      .writing-grid { grid-template-columns:1fr; }
+    }
+  </style>
+  <noscript><style>.route-map,.chapter-selector{display:none}.journey-layout{display:block}.chapter-panel{border:0}.chapter{border-bottom:1px solid var(--line)}</style></noscript>
+</head>
+<body class="about-page">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="index.html" aria-label="rythmicmind, home"><span class="monogram" style="letter-spacing:-1px;font-size:26px">rythmicmind</span></a>
+    <button class="menu-toggle" aria-expanded="false" aria-controls="navigation" type="button"><span></span><span></span><span class="sr-only">Toggle navigation</span></button>
+    <nav id="navigation" aria-label="Main navigation">
+      <a href="index.html">Home</a><a href="about.html" aria-current="page">About</a><a href="index.html#research">Research</a><a href="index.html#projects">Projects</a><a href="index.html#publications">Publications</a><a href="#writing">Writing</a><a href="index.html#experience">Experience</a><a href="index.html#contact">Contact</a>
+    </nav>
+  </header>
+
+  <main id="main" class="section-shell">
+    <section class="about-intro" aria-labelledby="intro-title">
+      <div>
+        <div class="eyebrow"><span class="fine-line"></span> SRI ADVAITA VARAKAVI</div>
+        <h1 id="intro-title">A little <em>about me.</em></h1>
+      </div>
+      <div>
+        <p>I was born in Hyderabad, but the answer to where I'm from usually takes a little longer.</p>
+        <p>I grew up moving across India, getting to know different languages, cultures and ways of life. In 2023, I moved to Zanzibar to study Data Science and AI at IIT Madras. This is a little of what happened along the way.</p>
+      </div>
+    </section>
+
+    <section class="journey" id="journey" aria-labelledby="journey-title">
+      <h2 id="journey-title">Places I've called <em>home.</em></h2>
+      <div class="journey-layout">
+        <div class="route-map" id="route-map" aria-label="Schematic map of my journey from India to Zanzibar">
+          <canvas id="journey-map" aria-hidden="true"></canvas>
+          <p class="map-note">Journey map · schematic, not actual travel routes</p>
+        </div>
+        <div class="chapter-panel">
+          <div class="chapter-selector" id="chapter-selector" role="group" aria-label="Choose a city"></div>
+          <div id="chapters" aria-live="polite">
+            <article class="chapter" id="city-hyderabad" data-city="hyderabad" data-lat="17.385" data-lon="78.487" data-name="Hyderabad">
+              <span class="chapter-period">Where it began</span><h3>Hyderabad</h3>
+              <p>Hyderabad is where I was born, and I've kept going back ever since. Family vacations, weddings, visits to my grandparents and time with relatives are what I associate most with the city.</p>
+            </article>
+            <article class="chapter" id="city-bangalore" data-city="bangalore" data-lat="12.972" data-lon="77.595" data-name="Bangalore">
+              <span class="chapter-period">Early childhood · 1 year</span><h3>Bangalore</h3>
+              <p>I spent about a year here when I was little. I remember only bits and pieces — mostly fond memories and childhood mischief.</p>
+            </article>
+            <article class="chapter" id="city-chennai" data-city="chennai" data-lat="13.083" data-lon="80.271" data-name="Chennai">
+              <span class="chapter-period">Childhood · 6 years</span><h3>Chennai</h3>
+              <p>I remember a slower pace of life, family trips, South Indian meals at restaurants, and birthday parties that somehow involved the entire street.</p>
+              <p>I learnt Tamil, experienced the culture and developed an appreciation for community. Chennai was also where I began learning Carnatic vocals, an interest that has stayed with me ever since.</p>
+            </article>
+            <article class="chapter" id="city-mumbai" data-city="mumbai" data-lat="19.076" data-lon="72.877" data-name="Mumbai">
+              <span class="chapter-period">School · Classes 5–10</span><h3>Mumbai</h3>
+              <p>Suddenly, school started at seven instead of nine, local trains became part of my life, and everything seemed to move faster. I learnt Hindi, conversational Marathi and French at school, participated in MUNs, sang in the school choir and competed in school events.</p>
+              <p>I was fascinated by how Mumbai worked — its airports, transport and the BMC. Observing how a city manages things on that scale gave me an early appreciation for speed, coordination and efficiency.</p>
+            </article>
+            <article class="chapter" id="city-varanasi" data-city="varanasi" data-lat="25.318" data-lon="82.974" data-name="Varanasi">
+              <span class="chapter-period">Later school years · 4 years</span><h3>Varanasi</h3>
+              <p>After Mumbai, Varanasi offered a different rhythm. Walks along the ghats, yoga, spirituality and the city's old architecture were part of life there. Meeting people from different backgrounds taught me a lot about dealing with people and managing situations.</p>
+              <p>I spent the pandemic here, finished school, and learnt to ride a motorcycle — a Yamaha FZ25.</p>
+            </article>
+            <article class="chapter" id="city-noida" data-city="noida" data-lat="28.475" data-lon="77.504" data-name="Greater Noida">
+              <span class="chapter-period">2022–2023 · First year of university</span><h3>Greater Noida</h3>
+              <p>I began a B.Tech in Computer Science and Engineering with IBM at IILM University. I was also exploring study abroad options, curious about teaching methods and approaches to problems outside India.</p>
+              <p>In July 2023, I saw an online advertisement for IIT Madras Zanzibar, applied almost on impulse, took the exam and largely forgot about it. I got accepted in September. By October, I was on my first international flight.</p>
+            </article>
+            <article class="chapter" id="city-zanzibar" data-city="zanzibar" data-lat="-6.165" data-lon="39.202" data-name="Zanzibar">
+              <span class="chapter-period">2023–present · IIT Madras</span><h3>Zanzibar</h3>
+              <p>Joining a campus in its first year was a risk I wanted to take. I saw an opportunity to learn in a new environment, build international connections, contribute to an institution taking shape and challenge myself.</p>
+              <p>One of my first memories of the island is the night sky — so many stars, so clearly visible. The warmth of the people, white sand and blue water made the move feel a little less unfamiliar.</p>
+              <a class="text-link" href="#zanzibar">More about life here <span aria-hidden="true">↓</span></a>
+            </article>
+          </div>
+          <div class="chapter-nav" id="chapter-nav" hidden>
+            <button type="button" id="previous-city">← Previous</button><span class="chapter-counter" id="chapter-counter"></span><button type="button" id="next-city">Next →</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="story-section" id="zanzibar" aria-labelledby="zanzibar-title">
+      <div><h2 id="zanzibar-title">Life in <em>Zanzibar.</em></h2></div>
+      <div class="story-copy">
+        <h3>Figuring things out</h3>
+        <p>My first impressions were of the warmth and generosity of the people I met, the beaches, the greenery and the clear night skies. But starting at a new university also meant figuring things out as we went. Administrative processes took time, and the inaugural cohort often had to help coordinate things instead of waiting for them to happen.</p>
+        <p>Outside campus, much of everyday life takes place in Kiswahili. I started learning conversational Swahili and can now hold a reasonable conversation. I'm still learning.</p>
+        <h3>Building beyond the classroom</h3>
+        <p>I took up responsibilities in hostel and mess coordination almost as soon as I arrived. I wanted to see which initiatives from the Chennai campus we could adapt to Zanzibar. I joined the core team of E-Cell after an interview and later led Mini Shaastra.</p>
+        <p>Our student population was much smaller, and it became clear that copying a model from a large established campus wasn't necessarily the best approach. I chose to hand over the reins and help juniors start smaller, more consistent initiatives, while exploring a Centre for Innovation and Entrepreneurship.</p>
+        <p>Alongside all this, I've worked on research, taught as a teaching assistant and spent time in industry. Those experiences have given me different ways of looking at the same problem.</p>
+        <a class="text-link" href="index.html#experience">Professional experience <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+
+    <section class="story-section" id="direction" aria-labelledby="direction-title">
+      <div><h2 id="direction-title">Where I'm <em>headed.</em></h2></div>
+      <div class="story-copy">
+        <p>I didn't arrive in Zanzibar with a rigid career plan. I wanted to do the work, keep my options open and let experience guide me. That's allowed me to explore research, engineering, entrepreneurship and industry.</p>
+        <p>AI isn't something waiting in the future anymore; it's already part of how organisations work. I want to understand that change from the inside. I'm especially interested in forward-deployed engineering, DevSecOps and AI security — working close to the problem, understanding the environment, and making systems work reliably in it.</p>
+        <a class="text-link" href="index.html#research">Explore my technical work <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+
+    <section class="story-section" id="interests" aria-labelledby="interests-title">
+      <div><h2 id="interests-title">Away from <em>the desk.</em></h2></div>
+      <div class="story-copy">
+        <p>I enjoy music, gaming, strategy and game shows, riding motorcycles and just being in nature.</p>
+        <p>One of my favourite things about island life is being able to walk down to the beach in ten minutes, play a bit of flute and head back. Sometimes I just watch the sky change colours throughout the day.</p>
+        <p>Music has been a constant since Chennai. I still practise Carnatic vocals, and over the years I've picked up guitar, piano and, most recently, the bansuri.</p>
+        <div class="music-list" aria-label="Musical interests"><span>Carnatic vocals</span><span>Guitar</span><span>Piano</span><span>Bansuri</span></div>
+      </div>
+    </section>
+
+    <section class="story-section" id="writing" aria-labelledby="writing-title">
+      <div><h2 id="writing-title">Writing.</h2></div>
+      <div class="story-copy">
+        <p>A space for notes on things I'm learning, building and thinking about — both within technology and outside it.</p>
+        <div class="writing-grid">
+          <article class="panel"><h3>Technical notes</h3><p>AI, engineering, systems, security, research experiments and lessons from building things.</p></article>
+          <article class="panel"><h3>Personal essays</h3><p>Life in different places, music, observations, experiences and thoughts beyond work.</p></article>
+        </div>
+        <p class="writing-note">I'll share articles here as I publish them.</p>
+      </div>
+    </section>
+
+    <div class="about-bottom"><a class="button quiet" href="index.html">← Back to the pond</a><a class="text-link" href="index.html#contact">Get in touch ↗</a></div>
+  </main>
+
+  <footer class="site-footer"><span>© <span id="year">2026</span> Sri Advaita Varakavi</span><a href="#main">Back to top ↑</a></footer>
+  <script>
+    (() => {
+      "use strict";
+      const toggle = document.querySelector(".menu-toggle");
+      const nav = document.getElementById("navigation");
+      function closeMenu() { nav.classList.remove("open"); toggle.setAttribute("aria-expanded", "false"); }
+      toggle.addEventListener("click", () => toggle.setAttribute("aria-expanded", String(nav.classList.toggle("open"))));
+      nav.addEventListener("click", e => { if (e.target.closest("a")) closeMenu(); });
+      document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
+      document.getElementById("year").textContent = new Date().getFullYear();
+
+      // Geographic city coordinates with a simplified, illustrative coastline.
+      // No network map service or library needed. All chapters remain readable
+      // if JavaScript is disabled.
+      const map = document.getElementById("route-map");
+      const canvas = document.getElementById("journey-map");
+      const ctx = canvas.getContext("2d");
+      const chapters = Array.from(document.querySelectorAll(".chapter"));
+      const selector = document.getElementById("chapter-selector");
+      const previous = document.getElementById("previous-city");
+      const next = document.getElementById("next-city");
+      const counter = document.getElementById("chapter-counter");
+      const pins = [], buttons = [];
+      let active = 0;
+      const coastlines = [
+        // Northeast and East Africa; schematic.
+        [[30,32],[32,30],[33,27],[35,23],[37,18],[40,15],[42,12],[44,11],[47,11],[50,12],[51,10],[50,7],[47,4],[44,1],[42,-2],[40,-5],[39,-8],[40,-11],[41,-14],[39,-18],[36,-21],[32,-25],[30,-29],[27,-33],[22,-35],[10,-35],[10,32]],
+        // Arabian peninsula and adjoining mainland.
+        [[35,32],[37,29],[39,26],[41,21],[43,16],[46,13],[50,14],[54,17],[57,21],[59,24],[57,26],[54,25],[52,27],[50,29],[49,30],[48,31],[47,34],[57,38],[67,38],[66,29],[62,26],[60,25],[57,25],[55,27],[52,29],[50,30],[46,33]],
+        // Indian subcontinent and adjoining Asia.
+        [[61,37],[66,36],[69,32],[68,27],[70,24],[68,23],[70,21],[72.5,19],[73.5,16],[75,12],[76,9],[77.5,8],[79,10],[80.2,13],[81,16],[84,19],[87,21],[89,22],[91,22],[93,20],[95,18],[97,15],[99,10],[101,7],[101,4],[103,1],[108,0],[112,39]],
+        [[79.6,9.7],[81,9],[82,7],[81.5,6],[80.2,5.8],[79.6,7]],
+        [[39, -5.8],[39.4,-5.8],[39.6,-6.5],[39.3,-6.7],[39,-6.1]],
+        [[46,-12],[49,-13],[50,-17],[48,-22],[45,-25],[43,-22],[44,-17]],
+      ];
+      let points = new Map();
+      function project(lon, lat, w, h) {
+        const extent = {minLon:28, maxLon:98, minLat:-12,maxLat:34};
+        const pad = w < 440 ? 10 : 20;
+        return [pad + (lon-extent.minLon)/(extent.maxLon-extent.minLon)*(w-2*pad),
+                pad + (extent.maxLat-lat)/(extent.maxLat-extent.minLat)*(h-2*pad)];
+      }
+      function renderMap() {
+        const {width:w,height:h} = map.getBoundingClientRect();
+        if (!w || !h) return;
+        const dpr = Math.min(devicePixelRatio || 1, 2);
+        canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);
+        if (ctx) {
+          ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,h);
+          ctx.lineWidth=.7; ctx.strokeStyle="rgba(156,185,180,.12)";
+          for (let lon=30; lon<=95; lon+=10) {
+            let [x1,y1]=project(lon,-12,w,h), [x2,y2]=project(lon,34,w,h);
+            ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+          }
+          for (let lat=-10;lat<=30;lat+=10) {
+            let [x1,y1]=project(28,lat,w,h),[x2,y2]=project(98,lat,w,h);
+            ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+          }
+          coastlines.forEach(poly => {
+            ctx.beginPath();
+            poly.forEach(([lon,lat],i) => {const [x,y]=project(lon,lat,w,h);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+            ctx.closePath();ctx.fillStyle="#284246";ctx.fill();ctx.strokeStyle="#60817c77";ctx.lineWidth=1;ctx.stroke();
+          });
+          ctx.fillStyle="#a1beb98b";ctx.font="italic 12px Georgia";ctx.textAlign="center";
+          const [ox,oy]=project(66,0,w,h);ctx.fillText("Indian Ocean",ox,oy);
+          const [ix,iy]=project(78,23,w,h);ctx.font="10px system-ui";ctx.fillText("INDIA",ix,iy);
+          const [ax,ay]=project(33,4,w,h);ctx.fillText("EAST",ax,ay);ctx.fillText("AFRICA",ax,ay+13);
+        }
+        points.clear();
+        chapters.forEach((chapter,i) => {
+          const pt = project(+chapter.dataset.lon,+chapter.dataset.lat,w,h);
+          points.set(i,pt);
+          // Separate two very close coastal cities at small screen sizes. Thin
+          // leader lines retain the geographic anchors in the schematic.
+          let dx=0,dy=0;
+          if(chapter.dataset.city==="bangalore"){dx=-11;dy=9;}
+          if(chapter.dataset.city==="chennai"){dx=12;dy=5;}
+          if(ctx&&(dx||dy)){ctx.beginPath();ctx.moveTo(...pt);ctx.lineTo(pt[0]+dx,pt[1]+dy);ctx.setLineDash([]);ctx.lineWidth=.8;ctx.strokeStyle="#d9c29980";ctx.stroke();}
+          pins[i].style.left=(pt[0]+dx)+"px";pins[i].style.top=(pt[1]+dy)+"px";
+        });
+        if (ctx) {
+          for(let i=1;i<chapters.length;i++) {
+            const [x1,y1]=points.get(i-1),[x2,y2]=points.get(i);
+            const bend = i===chapters.length-1 ? -64 : 7;
+            ctx.beginPath(); ctx.moveTo(x1,y1);ctx.quadraticCurveTo((x1+x2)/2+bend,(y1+y2)/2+(i===chapters.length-1?0:-9),x2,y2);
+            ctx.setLineDash(i===chapters.length-1?[4,6]:[2,4]);ctx.strokeStyle=i<=active?"#e3c99c":"#c7ab7e88";ctx.lineWidth=i<=active?1.8:1.1;ctx.stroke();
+          }
+          ctx.setLineDash([]);
+        }
+      }
+      function showChapter(index) {
+        active = (index+chapters.length)%chapters.length;
+        chapters.forEach((chapter,i) => {
+          chapter.hidden = i!==active;
+          [pins[i],buttons[i]].forEach(button=>button.setAttribute("aria-pressed",String(i===active)));
+        });
+        previous.disabled=active===0;
+        next.disabled=active===chapters.length-1;
+        counter.textContent=(active+1)+" / "+chapters.length;
+        renderMap();
+      }
+      chapters.forEach((chapter,index)=>{
+        const name=chapter.dataset.name;
+        const button=document.createElement("button");button.type="button";button.textContent=name;button.setAttribute("aria-controls",chapter.id);button.addEventListener("click",()=>showChapter(index));selector.append(button);buttons.push(button);
+        const pin=document.createElement("button");pin.type="button";pin.className="pin";pin.dataset.city=chapter.dataset.city;pin.setAttribute("aria-label","Read the "+name+" chapter");pin.setAttribute("aria-controls",chapter.id);
+        const dot=document.createElement("span");dot.className="dot";dot.setAttribute("aria-hidden","true");
+        const label=document.createElement("span");label.className="map-label";label.textContent=name;label.setAttribute("aria-hidden","true");
+        pin.append(dot,label);pin.addEventListener("click",()=>showChapter(index));map.append(pin);pins.push(pin);
+      });
+      previous.addEventListener("click",()=>showChapter(active-1));next.addEventListener("click",()=>showChapter(active+1));
+      document.getElementById("chapter-nav").hidden=false;
+      showChapter(0);
+      if ("ResizeObserver" in window) new ResizeObserver(renderMap).observe(map);else window.addEventListener("resize",renderMap);
+    })();
+  </script>
+</body>
+</html>
