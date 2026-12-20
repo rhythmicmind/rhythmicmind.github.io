@@ -144,6 +144,8 @@
 .board-key span { display:inline-flex; align-items:center; gap:6px; }
 .key-pin { width:8px; height:8px; border-radius:50%; background:#98543f; box-shadow:0 1px 2px #322e2944; }
 .key-pin.selected { background:#1b5873; }
+.key-pin.home { background:#a57b3c; }
+#africa-map { cursor:pointer; touch-action:pan-y; }
 .board-side { min-width:0; display:grid; gap:20px; align-content:start; }
 .travel-index { padding:24px 18px 16px; transform:rotate(.5deg); }
 .travel-index .paper-heading { padding-bottom:13px; }
@@ -160,7 +162,7 @@
 .travel-results button[aria-pressed="true"]::before { background:#1b5873; }
 .travel-results button:focus-visible,.travel-filters button:focus-visible { outline:2px solid #47788c; outline-offset:1px; }
 .travel-status { margin:10px 0 0; font-size:11px; color:#686658; }
-.travel-selection { margin:0 0 12px; padding:12px 6px 8px; min-height:72px; }
+.travel-selection { margin:12px 0 0; padding:12px 5px 2px; border-top:1px solid #84776140; min-height:58px; }
 .travel-selection strong { display:block; font:normal 24px/1.2 var(--serif); color:#214e61; }
 .travel-selection small { display:block; color:#5d665b; font-size:12px; margin-top:5px; }
 .africa-paper { padding:21px 15px 12px; transform:rotate(-.8deg); }
@@ -202,8 +204,8 @@
         <h1 id="intro-title">A little <em>about me.</em></h1>
       </div>
       <div>
-        <p class="intro-lead">I was born in Hyderabad, but the answer to where I'm from usually takes a little longer.</p>
-        <p>I grew up moving across India, getting to know different languages, cultures and ways of life. In 2023, I moved to Zanzibar to study Data Science and AI at IIT Madras. This is a little of what happened along the way.</p>
+        <p class="intro-lead">Hyderabad is where it all began, but the answer to where I'm from usually takes a little longer.</p>
+        <p>Growing up across India meant learning new languages, getting to know different cultures and calling a new city home every few years. That eventually took me beyond India in 2023, to the inaugural Data Science and AI cohort at IIT Madras Zanzibar.</p>
       </div>
     </section>
 
@@ -228,36 +230,37 @@
           <div id="chapters" aria-live="polite">
             <article class="chapter" id="city-hyderabad" data-city="hyderabad" data-lat="17.385" data-lon="78.487" data-name="Hyderabad">
               <span class="chapter-period">Where it began</span><h3>Hyderabad</h3>
-              <p>Hyderabad is where I was born, and I've kept going back ever since. Family vacations, weddings, visits to my grandparents and time with relatives are what I associate most with the city.</p>
+              <p>My birthplace, and a place that has always felt familiar. Hyderabad has become a constant through family holidays, weddings and visits to grandparents and relatives, no matter where home has been at the time.</p>
             </article>
             <article class="chapter" id="city-bangalore" data-city="bangalore" data-lat="12.972" data-lon="77.595" data-name="Bangalore">
-              <span class="chapter-period">Early childhood · 1 year</span><h3>Bangalore</h3>
-              <p>I spent about a year here when I was little. I remember only bits and pieces — mostly fond memories and childhood mischief.</p>
+              <span class="chapter-period">Early childhood · 2 years</span><h3>Bangalore</h3>
+              <p>Bangalore was home for two years, where kindergarten marked the start of my school life. Living right next to a runway meant watching planes pass incredibly close, something that never seemed to get old. Toy aircraft and a fair bit of childhood mischief are among my fondest memories of those years.</p>
             </article>
             <article class="chapter" id="city-chennai" data-city="chennai" data-lat="13.083" data-lon="80.271" data-name="Chennai">
               <span class="chapter-period">Childhood · 6 years</span><h3>Chennai</h3>
-              <p>I remember a slower pace of life, family trips, South Indian meals at restaurants, and birthday parties that somehow involved the entire street.</p>
-              <p>I learnt Tamil, experienced the culture and developed an appreciation for community. Chennai was also where I began learning Carnatic vocals, an interest that has stayed with me ever since.</p>
+              <p>Six years of a slower pace of life, family trips, South Indian meals out and birthday parties that somehow involved the entire street. Chennai was also where I learnt to cycle and where my sister was born — my forever bestie.</p>
+              <p>Learning Tamil brought me closer to the local culture, and those years gave me a sense of what it meant to be part of a community. Chennai was also where the Carnatic vocal lessons began, sparking an interest in music that has stayed with me ever since.</p>
             </article>
             <article class="chapter" id="city-mumbai" data-city="mumbai" data-lat="19.076" data-lon="72.877" data-name="Mumbai">
               <span class="chapter-period">School · Classes 5–10</span><h3>Mumbai</h3>
-              <p>Suddenly, school started at seven instead of nine, local trains became part of my life, and everything seemed to move faster. I learnt Hindi, conversational Marathi and French at school, participated in MUNs, sang in the school choir and competed in school events.</p>
-              <p>I was fascinated by how Mumbai worked — its airports, transport and the BMC. Observing how a city manages things on that scale gave me an early appreciation for speed, coordination and efficiency.</p>
+              <p>The pace changed immediately: school started at seven instead of nine, local trains became part of everyday life, and the city's fashion and energy were a world away from Chennai. Hindi and conversational Marathi came with life in Mumbai; French, MUNs, choir performances, competitions and a few awards came through school.</p>
+              <p>Evening Carnatic classes often ended with hot jalebis from a nearby shop. Vada pav with friends and the bustle of Khau Galli and Achija, close to where we lived, are some of my favourite memories. Mumbai always seemed to be awake, whatever the hour.</p>
+              <p>Watching Mumbai's airports, public transport and municipal services operate on such a scale sparked an early curiosity about how large systems work, and the coordination and efficiency needed to keep them running.</p>
             </article>
             <article class="chapter" id="city-varanasi" data-city="varanasi" data-lat="25.318" data-lon="82.974" data-name="Varanasi">
               <span class="chapter-period">Later school years · 4 years</span><h3>Varanasi</h3>
-              <p>After Mumbai, Varanasi offered a different rhythm. Walks along the ghats, yoga, spirituality and the city's old architecture were part of life there. Meeting people from different backgrounds taught me a lot about dealing with people and managing situations.</p>
-              <p>I spent the pandemic here, finished school, and learnt to ride a motorcycle — a Yamaha FZ25.</p>
+              <p>Varanasi, one of the oldest continuously inhabited cities in the world, made for a quieter, more spiritual chapter. Walks along the ghats, boat rides on the Ganga, yoga and centuries-old architecture became part of everyday life. Dev Diwali and Holi brought their own colours, while winter brought migratory birds to the river. With visitors arriving from all over the world, there was plenty to learn about different people, perspectives and how to navigate unfamiliar situations.</p>
+              <p>It was also where I lived through the pandemic, finished school and learnt to ride a motorcycle — a Yamaha FZ25.</p>
             </article>
             <article class="chapter" id="city-noida" data-city="noida" data-lat="28.475" data-lon="77.504" data-name="Greater Noida">
               <span class="chapter-period">2022–2023 · First year of university</span><h3>Greater Noida</h3>
-              <p>I began a B.Tech in Computer Science and Engineering with IBM at IILM University. I was also exploring study abroad options, curious about teaching methods and approaches to problems outside India.</p>
-              <p>In July 2023, I saw an online advertisement for IIT Madras Zanzibar, applied almost on impulse, took the exam and largely forgot about it. I got accepted in September. By October, I was on my first international flight.</p>
+              <p>University began in 2022 with a B.Tech in Computer Science and Engineering with IBM at IILM University. The idea of studying abroad was already on my mind: how might a different academic culture change the way problems were approached?</p>
+              <p>An online advertisement for IIT Madras Zanzibar in July 2023 changed those plans. An almost spontaneous application and entrance exam, largely forgotten afterwards, led to an acceptance in September. By October, I was on my first international flight.</p>
             </article>
             <article class="chapter" id="city-zanzibar" data-city="zanzibar" data-lat="-6.165" data-lon="39.202" data-name="Zanzibar">
               <span class="chapter-period">2023–present · IIT Madras</span><h3>Zanzibar</h3>
-              <p>Joining a campus in its first year was a risk I wanted to take. I saw an opportunity to learn in a new environment, build international connections, contribute to an institution taking shape and challenge myself.</p>
-              <p>One of my first memories of the island is the night sky — so many stars, so clearly visible. The warmth of the people, white sand and blue water made the move feel a little less unfamiliar.</p>
+              <p>A campus in its very first year offered something rare: the chance to encounter new ways of thinking, build international connections, and contribute to an institution while it was still taking shape. It was a risk worth taking.</p>
+              <p>One of the first things that stood out was the night sky, full of stars in a way I'd never seen before. The warmth of the people, white sand, sparkling blue water and greenery made Zanzibar feel a little more like home.</p>
               <a class="text-link" href="#zanzibar">More about life here <span aria-hidden="true">↓</span></a>
             </article>
           </div>
@@ -273,12 +276,12 @@
       <div><h2 id="zanzibar-title">Life in <em>Zanzibar.</em></h2></div>
       <div class="story-copy">
         <h3>Figuring things out</h3>
-        <p>My first impressions were of the warmth and generosity of the people I met, the beaches, the greenery and the clear night skies. But starting at a new university also meant figuring things out as we went. Administrative processes took time, and the inaugural cohort often had to help coordinate things instead of waiting for them to happen.</p>
-        <p>Outside campus, much of everyday life takes place in Kiswahili. I started learning conversational Swahili and can now hold a reasonable conversation. I'm still learning.</p>
+        <p>Behind the island's welcoming first impression were the practical challenges of joining a new university. Administrative processes were still taking shape, and coordination took time. Being part of the inaugural cohort often meant helping things move forward rather than waiting for them to happen.</p>
+        <p>Outside campus, most everyday interactions took place in Kiswahili. Learning conversational Swahili was a natural next step; a few years on, those conversations come much more easily, although there's still plenty to learn.</p>
         <h3>Building beyond the classroom</h3>
-        <p>I took up responsibilities in hostel and mess coordination almost as soon as I arrived. I wanted to see which initiatives from the Chennai campus we could adapt to Zanzibar. I joined the core team of E-Cell after an interview and later led Mini Shaastra.</p>
-        <p>Our student population was much smaller, and it became clear that copying a model from a large established campus wasn't necessarily the best approach. I chose to hand over the reins and help juniors start smaller, more consistent initiatives, while exploring a Centre for Innovation and Entrepreneurship.</p>
-        <p>Alongside all this, I've worked on research, taught as a teaching assistant and spent time in industry. Those experiences have given me different ways of looking at the same problem.</p>
+        <p>Hostel and mess coordination came first, followed by exploring which established initiatives from the Chennai campus could be adapted to Zanzibar. An interview led to a core role in E-Cell and, later, the opportunity to lead Mini Shaastra.</p>
+        <p>One constraint quickly became clear: scale. With a much smaller student body, replicating the model of an established campus was not necessarily the best approach. Handing over the reins and helping juniors develop smaller, more consistent initiatives felt like a better direction, alongside exploring a Centre for Innovation and Entrepreneurship.</p>
+        <p>Research, teaching assistantships and time in industry have since added further perspectives, showing how the same problem can look different depending on the people, resources and environment involved.</p>
         <a class="text-link" href="index.html#experience">Professional experience <span aria-hidden="true">↗</span></a>
       </div>
     </section>
@@ -286,8 +289,8 @@
     <section class="story-section" id="direction" aria-labelledby="direction-title">
       <div><h2 id="direction-title">Where I'm <em>headed.</em></h2></div>
       <div class="story-copy">
-        <p>I didn't arrive in Zanzibar with a rigid career plan. I wanted to do the work, keep my options open and let experience guide me. That's allowed me to explore research, engineering, entrepreneurship and industry.</p>
-        <p>AI isn't something waiting in the future anymore; it's already part of how organisations work. I want to understand that change from the inside. I'm especially interested in forward-deployed engineering, DevSecOps and AI security — working close to the problem, understanding the environment, and making systems work reliably in it.</p>
+        <p>There was no rigid career plan on arriving in Zanzibar in 2023. The idea was to do the work, stay open to possibilities and let experience guide the next step. That freedom has made room for research, engineering, entrepreneurship and industry, gradually sharpening what comes next.</p>
+        <p>AI is no longer something waiting in the future; it's already part of how organisations work. My interests are increasingly converging on forward-deployed engineering, DevSecOps and AI security: understanding a problem at close quarters, working within its constraints and building systems that operate reliably in the real world.</p>
         <a class="text-link" href="index.html#research">Explore my technical work <span aria-hidden="true">↗</span></a>
       </div>
     </section>
@@ -295,52 +298,53 @@
     <section class="story-section" id="interests" aria-labelledby="interests-title">
       <div><h2 id="interests-title">Away from <em>the desk.</em></h2></div>
       <div class="story-copy">
-        <p>I enjoy music, gaming, strategy and game shows, riding motorcycles and just being in nature.</p>
-        <p>One of my favourite things about island life is being able to walk down to the beach in ten minutes, play a bit of flute and head back. Sometimes I just watch the sky change colours throughout the day.</p>
-        <p>Music has been a constant since Chennai. I still practise Carnatic vocals, and over the years I've picked up guitar, piano and, most recently, the bansuri.</p>
+        <p>Away from work, music, gaming, strategy and game shows, motorcycling and time outdoors are some of my favourite things.</p>
+        <p>One of the best things about island life is how simple an evening can be: a ten-minute walk to the beach, a few tunes on the flute, and a walk back as the sky changes colour.</p>
+        <p>Music has remained a constant through all those moves. The Carnatic vocals that began in Chennai are still something I practise, alongside guitar, piano and, most recently, the bansuri.</p>
         <div class="music-list" aria-label="Musical interests"><span>Carnatic vocals</span><span>Guitar</span><span>Piano</span><span>Bansuri</span></div>
       </div>
     </section>
 
     <section class="travel-section" id="travel" aria-labelledby="travel-title">
       <h2 id="travel-title">Places I've <em>visited.</em></h2>
-      <p class="travel-intro">A little collection of the places I've been to so far. Select a pin or find a city on the list.</p>
+      <p class="travel-intro">A collection of places visited along the way, from temple towns and coastal cities to life in East Africa. Select a pin or find a destination on the list.</p>
       <div class="travel-board">
         <article class="travel-paper travel-map-paper">
-          <div class="paper-heading"><h3>India</h3><span id="india-count">32 places</span></div>
+          <div class="paper-heading"><h3>India</h3><span id="india-count">41 places</span></div>
           <canvas class="board-map" id="india-map" role="img" aria-label="Map of India with pins for the listed places. Select a destination using the city list."></canvas>
-          <div class="travel-selection" id="travel-selection" aria-live="polite"><strong id="travel-name">Chennai</strong><small id="travel-location">Tamil Nadu · South India</small></div>
+          
           <div class="board-key"><span><i class="key-pin"></i> Visited</span><span><i class="key-pin selected"></i> Selected</span></div>
         </article>
         <div class="board-side">
           <article class="travel-paper travel-index">
-            <div class="paper-heading"><h3>Travel notes</h3><span>India</span></div>
+            <div class="paper-heading"><h3>Travel notes</h3><span id="travel-total">42 places</span></div>
             <label class="sr-only" for="travel-search">Find a city</label>
             <input type="search" class="travel-search" id="travel-search" placeholder="Find a city…" autocomplete="off">
             <div class="travel-filters" id="travel-filters" role="group" aria-label="Filter cities by region"></div>
             <div class="travel-results" id="travel-results" role="group" aria-label="Visited cities"></div>
             <p class="travel-status" id="travel-status" aria-live="polite"></p>
+            <div class="travel-selection" id="travel-selection" aria-live="polite"><strong id="travel-name">Chennai</strong><small id="travel-location">Tamil Nadu · India</small></div>
           </article>
           <article class="travel-paper africa-paper">
-            <div class="paper-heading"><h3>East Africa</h3><span>Current home</span></div>
-            <canvas id="africa-map" role="img" aria-label="Map showing Zanzibar, Tanzania, off the East African coast."></canvas>
-            <p class="africa-note"><strong>Zanzibar</strong> · Tanzania</p>
+            <div class="paper-heading"><h3>East Africa</h3><span>Tanzania</span></div>
+            <canvas id="africa-map" role="img" aria-label="Map showing Zanzibar, current home, and Dar es Salaam, visited. Select Dar es Salaam using the city list."></canvas>
+            <div class="board-key"><span><i class="key-pin"></i> Dar es Salaam · visited</span><span><i class="key-pin home"></i> Zanzibar · home</span></div>
           </article>
         </div>
       </div>
       <p class="travel-credit">City-centre locations are approximate. Map outlines: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a>.</p>
-      <noscript><p>Chennai, Kanchi, Pondicherry, Tanjavur, Chidambaram, Guruvayur, Udupi, Tiruvananthapuram, Kanyakumari, Tirupati, Nellore, Guntur, Rajahmundry, Jamnagar, Ahmedabad, Gandhinagar, Mumbai, Pune, Kolhapur, Nashik, Shirdi, Ujjain, Udaipur, Prayagraj, Varanasi, Gaya, Ghaziabad, Delhi, Greater Noida, Guwahati, Kolkata, Dispur.</p></noscript>
+      <noscript><p>Chennai, Kanchi, Pondicherry, Tanjavur, Chidambaram, Guruvayur, Udupi, Tiruvananthapuram, Kanyakumari, Tirupati, Nellore, Guntur, Rajahmundry, Jamnagar, Ahmedabad, Gandhinagar, Mumbai, Pune, Kolhapur, Nashik, Shirdi, Ujjain, Udaipur, Prayagraj, Varanasi, Gaya, Ghaziabad, Delhi, Greater Noida, Guwahati, Kolkata, Dispur, Dhanushkodi, Rameswaram, Dwarka, Somnath, Madurai, Thrissur, Sringeri, Visakhapatnam, Bangalore, Dar es Salaam.</p></noscript>
     </section>
 
     <section class="story-section" id="writing" aria-labelledby="writing-title">
       <div><h2 id="writing-title">Writing.</h2></div>
       <div class="story-copy">
-        <p>A space for notes on things I'm learning, building and thinking about — both within technology and outside it.</p>
+        <p>A place for notes on what I'm learning, building and thinking about — in technology and beyond.</p>
         <div class="writing-grid">
           <article class="panel"><h3>Technical notes</h3><p>AI, engineering, systems, security, research experiments and lessons from building things.</p></article>
           <article class="panel"><h3>Personal essays</h3><p>Life in different places, music, observations, experiences and thoughts beyond work.</p></article>
         </div>
-        <p class="writing-note">I'll share articles here as I publish them.</p>
+        <p class="writing-note">Articles will appear here as they are published.</p>
       </div>
     </section>
 
@@ -645,7 +649,17 @@ const visitedCities=[
  ["Greater Noida",28.4744,77.504,"Uttar Pradesh","North"],
  ["Guwahati",26.1445,91.7362,"Assam","East & Northeast"],
  ["Kolkata",22.5726,88.3639,"West Bengal","East & Northeast"],
- ["Dispur",26.1408,91.7901,"Assam","East & Northeast"]
+ ["Dispur",26.1408,91.7901,"Assam","East & Northeast"],
+ ["Dhanushkodi",9.18268,79.41012,"Tamil Nadu","South"],
+ ["Rameswaram",9.2881,79.3129,"Tamil Nadu","South"],
+ ["Dwarka",22.2442,68.9685,"Gujarat","West & Central"],
+ ["Somnath",20.8880,70.4012,"Gujarat","West & Central"],
+ ["Madurai",9.9252,78.1198,"Tamil Nadu","South"],
+ ["Thrissur",10.5276,76.2144,"Kerala","South"],
+ ["Sringeri",13.4168,75.2526,"Karnataka","South"],
+ ["Visakhapatnam",17.6868,83.2185,"Andhra Pradesh","South"],
+ ["Bangalore",12.9716,77.5946,"Karnataka","South"],
+ ["Dar es Salaam",-6.7924,39.2083,"Tanzania","East Africa"]
 ].map(([name,lat,lon,state,region])=>({name,lat,lon,state,region}));
 (() => {
   "use strict";
@@ -653,11 +667,15 @@ const visitedCities=[
   const ctx=map.getContext("2d"),ac=africa.getContext("2d");
   const list=document.getElementById("travel-results"),search=document.getElementById("travel-search"),filters=document.getElementById("travel-filters"),status=document.getElementById("travel-status");
   const nameLabel=document.getElementById("travel-name"),locationLabel=document.getElementById("travel-location");
-  const alias={"Kanchi":"kanchipuram","Pondicherry":"puducherry pondichéry","Tanjavur":"thanjavur tanjore","Tiruvananthapuram":"thiruvananthapuram trivandrum","Rajahmundry":"rajamahendravaram","Prayagraj":"allahabad"};
-  const regions=["All","South","West & Central","North","East & Northeast"];
+  const alias={"Kanchi":"kanchipuram","Pondicherry":"puducherry pondichéry","Tanjavur":"thanjavur tanjore","Tiruvananthapuram":"thiruvananthapuram trivandrum","Rajahmundry":"rajamahendravaram","Prayagraj":"allahabad","Dhanushkodi":"dhanushkoti","Rameswaram":"rameshwaram","Thrissur":"trisur trichur","Sringeri":"shringeri aringeri","Visakhapatnam":"vizag vaizag","Bangalore":"bengaluru banglore","Dar es Salaam":"dar es salaam dar"};
+  const regions=["All","South","West & Central","North","East & Northeast","East Africa"];
   let active=0,region="All",query="",visible=[],pins=[],selectedButtons=[];
   const options=[];
-  document.getElementById("india-count").textContent=visitedCities.length+" places";
+  const inIndia=i=>visitedCities[i].region!=="East Africa";
+  const darIndex=visitedCities.findIndex(c=>c.name==="Dar es Salaam");
+  let darPin=null;
+  document.getElementById("india-count").textContent=visitedCities.filter(c=>c.region!=="East Africa").length+" places";
+  document.getElementById("travel-total").textContent=visitedCities.length+" places";
   function canvasSize(el,c){
     if(!c)return null;
     const w=el.clientWidth,h=el.clientHeight;if(!w||!h)return null;
@@ -717,24 +735,32 @@ const visitedCities=[
     mapText(ctx,"Arabian Sea",...a,Math.max(9,w/45),true);mapText(ctx,"Bay of Bengal",...b,Math.max(9,w/45),true);
     // Distant map label does not obscure the dense visited-city cluster.
     const center=project(76,30);mapText(ctx,"INDIA",...center,Math.max(10,w/40));
-    pins=visitedCities.map(c=>project(c.lon,c.lat));
+    pins=visitedCities.map((c,i)=>inIndia(i)?project(c.lon,c.lat):null);
     const set=new Set(visible);
-    pins.forEach(([x,y],i)=>{if(i!==active)pin(ctx,x,y,false,!set.has(i));});
-    if(active>=0&&set.has(active)){const [x,y]=pins[active];pin(ctx,x,y,true);callout(ctx,visitedCities[active].name,x,y,w,h);}
+    pins.forEach((p,i)=>{if(p&&i!==active)pin(ctx,p[0],p[1],false,!set.has(i));});
+    if(active>=0&&inIndia(active)&&set.has(active)){const [x,y]=pins[active];pin(ctx,x,y,true);callout(ctx,visitedCities[active].name,x,y,w,h);}
   }
   function drawAfrica(){
     const sz=canvasSize(africa,ac);if(!sz)return;
-    const {w,h}=sz,bounds=[28,-13,44,1],project=projector(bounds,w,h,9);
+    const {w,h}=sz,bounds=[36.5,-8.2,42.0,-4.1],project=projector(bounds,w,h,8);
     backdrop(ac,w,h,bounds,project,"TZA");
-    const t=project(34,-7);mapText(ac,"Tanzania",...t,Math.max(9,w/36));
-    const sea=project(42,-8);mapText(ac,"Indian Ocean",...sea,Math.max(8,w/44),true);
-    const p=project(39.202,-6.165);pin(ac,...p,true);callout(ac,"Zanzibar",...p,w,h);
+    const t=project(37.7,-6.4);mapText(ac,"Tanzania",...t,Math.max(9,w/36));
+    const sea=project(41,-7.5);mapText(ac,"Indian Ocean",...sea,Math.max(8,w/44),true);
+    const home=project(39.202,-6.165);darPin=project(visitedCities[darIndex].lon,visitedCities[darIndex].lat);
+    ac.save();ac.fillStyle="#a57b3c";ac.strokeStyle="#f8e6ba";ac.lineWidth=1.4;ac.beginPath();ac.arc(home[0],home[1],4,0,Math.PI*2);ac.fill();ac.stroke();ac.restore();
+    pin(ac,...darPin,active===darIndex,!visible.includes(darIndex));
+    callout(ac,"Zanzibar",...home,w,h);
+    // Independent label below Dar to avoid the nearby Zanzibar callout.
+    const text="Dar es Salaam";ac.save();ac.font="600 11px system-ui";const tw=ac.measureText(text).width+14;
+    const lx=Math.max(4,Math.min(w-tw-4,darPin[0]+10)),ly=Math.max(4,Math.min(h-21,darPin[1]+10));
+    ac.strokeStyle="#31566b";ac.lineWidth=.8;ac.beginPath();ac.moveTo(...darPin);ac.lineTo(lx+5,ly);ac.stroke();
+    ac.fillStyle="#f8f2e4";ac.fillRect(lx,ly,tw,19);ac.strokeRect(lx,ly,tw,19);ac.fillStyle="#254e61";ac.textAlign="left";ac.textBaseline="middle";ac.fillText(text,lx+7,ly+9.5);ac.restore();
   }
   function choose(i){
     if(!visible.includes(i))return;
-    active=i;const c=visitedCities[i];nameLabel.textContent=c.name;locationLabel.textContent=c.state+" · India";
+    active=i;const c=visitedCities[i];nameLabel.textContent=c.name;locationLabel.textContent=inIndia(i)?c.state+" · India":"Tanzania · East Africa";
     selectedButtons.forEach(({index,button})=>button.setAttribute("aria-pressed",String(index===active)));
-    drawIndia();
+    drawIndia();drawAfrica();
   }
   function matches(c){
     return (region==="All"||c.region===region)&&(!query||(c.name+" "+c.state+" "+(alias[c.name]||"")).toLowerCase().includes(query));
@@ -748,10 +774,10 @@ const visitedCities=[
       list.append(button);selectedButtons.push({index,button});
     });
     if(active<0){nameLabel.textContent="No matching cities";locationLabel.textContent="Try another search or region.";}
-    else{nameLabel.textContent=visitedCities[active].name;locationLabel.textContent=visitedCities[active].state+" · India";}
+    else{nameLabel.textContent=visitedCities[active].name;locationLabel.textContent=inIndia(active)?visitedCities[active].state+" · India":"Tanzania · East Africa";}
     status.textContent=visible.length+" of "+visitedCities.length+" places";
     options.forEach(({value,button})=>button.setAttribute("aria-pressed",String(value===region)));
-    drawIndia();
+    drawIndia();drawAfrica();
   }
   regions.forEach(value=>{
     const button=document.createElement("button");button.type="button";button.textContent=value;button.setAttribute("aria-pressed",String(value===region));
@@ -766,7 +792,12 @@ const visitedCities=[
     // Repeated clicks cycle through that cluster; the list gives exact selection.
     const idx=near.findIndex(p=>p.i===active);choose(near[idx<0?0:(idx+1)%near.length].i);
   });
-  refresh();drawAfrica();
+  africa.addEventListener("click",e=>{
+    if(!darPin||Math.hypot(e.offsetX-darPin[0],e.offsetY-darPin[1])>22)return;
+    if(!visible.includes(darIndex)){region="All";query="";search.value="";refresh();}
+    choose(darIndex);
+  });
+  refresh();
   if("ResizeObserver" in window){const ro=new ResizeObserver(()=>{drawIndia();drawAfrica();});ro.observe(map);ro.observe(africa);}
   else window.addEventListener("resize",()=>{drawIndia();drawAfrica();});
 })();
@@ -775,3 +806,4 @@ const visitedCities=[
   </script>
 </body>
 </html>
+
