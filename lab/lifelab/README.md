@@ -1,19 +1,11 @@
 # LifeLab — prototype 01
 
-A standalone browser simulation of a robotic companion in a small 3D garden. Created as an interactive AI/systems project for Sri Advaita Varakavi's portfolio.
+A standalone browser simulation of a robotic companion in a small 3D garden. Created as an interactive AI/systems project for my portfolio.
 
 ## Try the deployed build
 
 No backend or API key is required. Use a static HTTP server; do not double-click index.html because browser ES modules and storage require a proper origin.
 
-### GitHub Pages (no build required)
-1. Extract this ZIP.
-2. In your portfolio repository, create the directory `lab/lifelab/`.
-3. Copy **everything inside `dist/`** into that directory (index.html and the assets folder), not the dist folder itself.
-4. Commit the files and wait for GitHub Pages to deploy.
-5. Open https://rhythmicmind.github.io/lab/lifelab/
-
-Your original homepage and About page remain unchanged. After testing, optionally add a navigation link to `lab/lifelab/`.
 
 ### Local development (Node 22.13+ or Node 24 recommended)
 ```bash
