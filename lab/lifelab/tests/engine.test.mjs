@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Simulation,validSnapshot,formatTime} from '../src/engine/simulation.ts';
+import {findPath,clearSegment,isWalkable,RESOURCES} from '../src/engine/world.ts';
+import {utility} from '../src/agents/utility.ts';
+test('resource waypoints are accessible',()=>{for(const p of Object.values(RESOURCES))assert.ok(isWalkable(p));});
+test('A* detours around pond without crossing obstacles',()=>{const start={x:1.1,z:-.3},goal={x:5.35,z:-.3};assert.equal(clearSegment(start,goal),false);const path=findPath(start,goal);assert.ok(path.length>1);let last=start;for(const p of path){assert.ok(clearSegment(last,p));last=p;}assert.deepEqual(last,goal);});
+test('fixed-time simulation is reproducible across frame rates',()=>{let a=new Simulation(42),b=new Simulation(42);for(let i=0;i<1200;i++)a.advance(.05);for(let i=0;i<600;i++)b.advance(.1);assert.deepEqual(a.snapshot(),b.snapshot());});
+test('long run maintains valid position, needs, and progress',()=>{const a=new Simulation(9);for(let i=0;i<8000;i++){a.advance(.05);assert.ok(isWalkable(a.pet.position));assert.ok(Object.values(a.pet.needs).every(n=>n>=0&&n<=100));}assert.ok(a.decisions>5);assert.ok(a.distance>30);assert.ok(Object.keys(a.memory).length>10);assert.ok(a.actions.sleep>0);assert.ok(a.actions.eat>0);assert.ok(a.actions.drink>0);assert.ok(a.food<100);assert.ok(a.water<100);assert.ok(validSnapshot(a.snapshot()));});
+test('utility excludes unavailable resources',()=>{const s=utility({energy:100,hunger:100,thirst:100,joy:100,curiosity:10,trust:20},0,0,0);assert.equal(s.find(x=>x.action==='eat').eligible,false);assert.equal(s.find(x=>x.action==='drink').eligible,false);});
+test('care controls and saved state persist',()=>{const a=new Simulation(101);a.advance(5);const initial=a.pet.needs.trust;a.petCompanion();assert.ok(a.pet.needs.trust>initial);a.rename('Pip');a.food=14;a.refill('food');assert.equal(a.food,100);a.water=22;a.refill('water');assert.equal(a.water,100);const s=a.snapshot();assert.ok(validSnapshot(s));const b=new Simulation(s.seed,s);assert.equal(b.elapsed,a.elapsed);assert.equal(b.pet.name,'Pip');assert.deepEqual(b.memory,a.memory);assert.equal(b.pet.needs.trust,a.pet.needs.trust);assert.equal(validSnapshot({version:1}),false);});
+test('clock crosses a day at midnight',()=>{assert.equal(formatTime(0).label,'Day 1 · 08:00');assert.equal(formatTime(320).label,'Day 2 · 00:00');});

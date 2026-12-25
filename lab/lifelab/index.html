@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#081a2b"><title>LifeLab — rythmicmind</title>
+<meta name="description" content="An interactive autonomous-agent simulation by Sri Advaita Varakavi.">
+</head>
+<body>
+<header class="nav"><a href="https://rhythmicmind.github.io/" class="brand">rythmicmind<span> / LifeLab</span></a><a href="https://rhythmicmind.github.io/" class="back">← Portfolio</a></header>
+<main>
+<section class="intro"><div><p class="eyebrow">AGENT-BASED SIMULATION</p><h1>Life<span>Lab.</span></h1><p class="lead">Explore how an autonomous companion makes decisions in a simulated habitat.</p></div><div class="version"><span class="live-dot"></span> v0.1 · Utility AI</div></section>
+<div class="layout">
+<section class="panel habitat" aria-label="Habitat">
+<div class="scene-header"><div><span class="eyebrow">HABITAT</span><h2>The garden</h2></div><div class="clock"><span id="day">Day 1 · 08:00</span><span id="daylight">Morning</span></div></div>
+<div class="viewport" id="habitat"><div class="scene-overlay"><span id="run-state" class="status"><span class="live-dot"></span> Running</span><span id="scene-help">Drag to orbit · Scroll to zoom</span></div><div class="camera"><button id="follow" aria-pressed="false">Follow companion</button><button id="camera-reset">Reset view</button></div></div>
+<div class="sim-toolbar"><div class="time-controls"><button id="pause" aria-pressed="false">Pause</button><div class="segmented" aria-label="Simulation speed"><button data-speed="1" aria-pressed="true">1×</button><button data-speed="5" aria-pressed="false">5×</button><button data-speed="20" aria-pressed="false">20×</button></div></div><span id="save-state" class="small">Loading saved state…</span></div>
+<div class="interaction"><h3>Care for your companion</h3><div class="care-grid"><button id="feed"><span class="care-title">Refill food</span><span id="food" class="small">100% available</span></button><button id="water-btn"><span class="care-title">Refill water</span><span id="water" class="small">100% available</span></button><button id="play"><span class="care-title">Invite play</span><span class="small">Suggest the toy</span></button><button id="pet"><span class="care-title">Gentle pat</span><span class="small">Build trust</span></button></div><p id="feedback" role="status" class="feedback">The puppy decides what to do next.</p></div>
+</section>
+<aside class="side">
+<section class="panel companion"><div class="heading"><span class="eyebrow">COMPANION</span><span class="chip">L-01</span></div><form id="rename-form"><label for="name" class="sr-only">Companion name</label><input id="name" maxlength="24" value="Mochi" required><button type="submit" aria-label="Save companion name">Rename</button></form><div class="current"><span class="small">CURRENT BEHAVIOUR</span><h2 id="action">Exploring</h2><p id="reason">Curiosity encourages exploration.</p></div><div id="needs" class="needs"></div></section>
+<section class="panel utilities"><div class="heading"><h2>Decision engine</h2><span class="chip">Live</span></div><p class="small">Candidate actions ranked by current needs. Gold marks the chosen action.</p><div id="scores"></div></section>
+</aside>
+</div>
+<section class="lower"><article class="panel journal"><div class="heading"><h2>Life journal</h2><span class="small">Recent events</span></div><ol id="journal"></ol></article><article class="panel telemetry"><h2>Simulation metrics</h2><div class="metrics"><div><span class="small">Distance travelled</span><strong id="distance">0.0</strong></div><div><span class="small">Cells explored</span><strong id="cells">0</strong></div><div><span class="small">Decisions</span><strong id="decisions">0</strong></div><div><span class="small">Virtual time</span><strong id="elapsed">0 s</strong></div></div><details><summary>How it works</summary><p>Utility scores combine changing needs. A* finds obstacle-aware paths, and a visit-count memory favours less familiar destinations. A fixed-step simulation runs separately from the renderer. Progress stays in this browser; time does not advance offline.</p><p>The agent follows a utility-based policy. Its behaviour is determined by the current state, available resources and visit history.</p></details><button id="reset" class="reset">Reset simulation</button></article></section>
+<footer>LifeLab · Sri Advaita Varakavi</footer>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

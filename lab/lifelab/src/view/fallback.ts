@@ -1,0 +1,9 @@
+import type {HabitatView} from './scene.ts';
+import type {Simulation} from '../engine/simulation.ts';
+import {OBSTACLES,RESOURCES} from '../engine/world.ts';
+export class MapView implements HabitatView{
+  is3D=false;private canvas=document.createElement('canvas');private ctx=this.canvas.getContext('2d')!;private petX=0;private petY=0;private petRadius=0;
+  constructor(private mount:HTMLElement,onPet:()=>void){mount.append(this.canvas);this.canvas.setAttribute('aria-label','Top-down habitat map');this.canvas.addEventListener('click',e=>{const r=this.canvas.getBoundingClientRect();if(Math.hypot(e.clientX-r.left-this.petX,e.clientY-r.top-this.petY)<this.petRadius)onPet();});}
+  resetCamera(){}setFollow(_on:boolean){}
+  render(sim:Simulation){const d=Math.min(devicePixelRatio,2),w=this.mount.clientWidth,h=this.mount.clientHeight;if(!w||!h)return;if(this.canvas.width!==Math.round(w*d)||this.canvas.height!==Math.round(h*d)){this.canvas.width=Math.round(w*d);this.canvas.height=Math.round(h*d);}const c=this.ctx,s=Math.min(w,h)/14.4;c.setTransform(d,0,0,d,w*d/2,h*d/2);c.clearRect(-w/2,-h/2,w,h);const circle=(x:number,z:number,r:number,col:string)=>{c.beginPath();c.arc(x*s,z*s,r*s,0,Math.PI*2);c.fillStyle=col;c.fill();};circle(0,0,6.3,'#436d60');for(const o of OBSTACLES)circle(o.x,o.z,o.r,o.name==='pond'?'#28617b':'#75978a');for(const [k,p] of Object.entries(RESOURCES)){circle(p.x,p.z,.28,'#dcc39a');c.font='12px sans-serif';c.fillStyle='#edf2e7';c.textAlign='center';c.fillText(k,p.x*s,p.z*s-15);}const p=sim.pet;this.petX=w/2+p.position.x*s;this.petY=h/2+p.position.z*s;this.petRadius=Math.max(15,s*.7);c.save();c.translate(p.position.x*s,p.position.z*s);c.rotate(-p.heading);c.fillStyle='#f2e7cf';c.beginPath();c.ellipse(0,0,.35*s,.53*s,0,0,Math.PI*2);c.fill();c.beginPath();c.arc(0,.42*s,.32*s,0,Math.PI*2);c.fill();c.fillStyle='#15354b';c.fillRect(-.22*s,.43*s,.44*s,.18*s);c.restore();}
+}
